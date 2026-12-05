@@ -17,9 +17,10 @@ class FinancialLedgerEntrySerializer(serializers.ModelSerializer):
         fields = ['id', 'payment', 'entry_type', 'amount', 'currency', 'balance_type', 'notes', 'created_at']
 
 class InitiateCheckoutRequestSerializer(serializers.Serializer):
-    payment_intent_id = serializers.UUIDField(help_text="UUID of the pending PaymentIntent")
+    payment_intent_id = serializers.UUIDField(required=False, help_text="UUID of an existing pending PaymentIntent")
+    service_request_id = serializers.UUIDField(required=False, help_text="Or: pay for this job's approved quote")
     provider = serializers.ChoiceField(choices=PaymentProvider.choices, default=PaymentProvider.BKASH, help_text="Gateway choice")
-    callback_url = serializers.URLField(help_text="Client redirect URL after transaction")
+    callback_url = serializers.CharField(help_text="Client redirect URL after transaction")
 
 class InitiateCheckoutResponseSerializer(serializers.Serializer):
     redirect_url = serializers.CharField(help_text="Redirect payment gateway URL")

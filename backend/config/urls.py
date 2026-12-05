@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path, include
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -8,6 +9,7 @@ from drf_spectacular.views import (
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('healthz/', lambda request: JsonResponse({'status': 'ok'}), name='healthz'),
     
     # OpenAPI 3 Schema & Swagger UI
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
@@ -24,4 +26,5 @@ urlpatterns = [
     path('api/v1/catalog/', include('apps.service_catalog.urls')),
     path('api/v1/vehicles/', include('apps.vehicles.urls')),
     path('api/v1/quotes/', include('apps.pricing_quotes.urls')),
+    path('api/v1/backoffice/', include('apps.backoffice.urls')),
 ]

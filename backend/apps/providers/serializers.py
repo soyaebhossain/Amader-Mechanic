@@ -1,10 +1,10 @@
 from rest_framework import serializers
 from drf_spectacular.utils import extend_schema_field
 from .models import ProviderProfile
-from apps.accounts.serializers import UserSerializer
+from apps.accounts.serializers import PublicUserSerializer
 
 class ProviderProfileSerializer(serializers.ModelSerializer):
-    user = UserSerializer(read_only=True)
+    user = PublicUserSerializer(read_only=True)
     latitude = serializers.SerializerMethodField()
     longitude = serializers.SerializerMethodField()
 
@@ -15,6 +15,11 @@ class ProviderProfileSerializer(serializers.ModelSerializer):
             'is_online', 'latitude', 'longitude', 'service_radius_km', 'rating'
         ]
         read_only_fields = ['id', 'rating', 'verification_status']
+
+    def validate_is_online(self, value):
+        if value and self.instance and self.instance.verification_status != 'verified':
+            raise serializers.ValidationError('ভেরিফিকেশন সম্পন্ন হওয়ার আগে অনলাইন হওয়া যাবে না।')
+        return value
 
     @extend_schema_field(serializers.FloatField(allow_null=True))
     def get_latitude(self, obj):

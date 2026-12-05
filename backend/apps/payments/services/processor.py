@@ -1,4 +1,5 @@
 from decimal import Decimal
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from apps.payments.models import (
@@ -10,6 +11,35 @@ from apps.notifications.templates.sms_templates import render_sms_template
 
 class PaymentProcessorService:
     PLATFORM_COMMISSION_RATE = Decimal("0.15") # 15% Platform take
+
+    @classmethod
+    @transaction.atomic
+    def get_or_create_intent_for_request(cls, request_id, customer, provider) -> PaymentIntent:
+        """Builds the payment for a job from its approved quote (amount is server-side only)."""
+        from apps.service_requests.models import ServiceRequest
+        try:
+            service_request = ServiceRequest.objects.select_for_update().get(id=request_id, customer=customer)
+        except (ServiceRequest.DoesNotExist, ValueError, DjangoValidationError):
+            raise ValueError("Service request not found")
+        if service_request.status not in ('in_progress', 'awaiting_payment'):
+            raise ValueError("This job is not ready for payment yet")
+        quote = service_request.quotes.filter(status='approved').order_by('-created_at').first()
+        if not quote:
+            raise ValueError("No approved quote found for this job")
+
+        intent = (PaymentIntent.objects
+                  .filter(service_request=service_request, customer=customer,
+                          status__in=[PaymentStatus.PENDING, PaymentStatus.INITIATED])
+                  .order_by('-created_at').first())
+        if intent and intent.amount == quote.total_amount:
+            return intent
+        if intent:
+            intent.status = PaymentStatus.CANCELLED
+            intent.save(update_fields=['status', 'updated_at'])
+        return PaymentIntent.objects.create(
+            service_request=service_request, customer=customer,
+            amount=quote.total_amount, provider=provider,
+        )
 
     @classmethod
     @transaction.atomic
@@ -64,7 +94,8 @@ class PaymentProcessorService:
             service_request=service_request,
             new_status='completed',
             actor=locked_payment.customer,
-            reason=f"Payment verified via {locked_payment.provider} (TrxID: {txn_id})"
+            reason=f"Payment verified via {locked_payment.provider} (TrxID: {txn_id})",
+            force=True,  # a verified payment always closes the job
         )
 
         # 5. Dispatch Transactional SMS Notification

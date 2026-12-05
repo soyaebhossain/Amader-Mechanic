@@ -4,14 +4,71 @@ info:
   version: 1.0.0
   description: Modular Monolith API for roadside breakdown recovery in Bangladesh
 paths:
+  /api/v1/accounts/otp/request/:
+    post:
+      operationId: v1_accounts_otp_request_create
+      description: 'Step 1 of login/sign-up: send a 6 digit code by SMS.'
+      summary: Send a login OTP to a Bangladeshi mobile number
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OTPRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OTPRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OTPRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OTPRequestResponse'
+          description: ''
+  /api/v1/accounts/otp/verify/:
+    post:
+      operationId: v1_accounts_otp_verify_create
+      description: 'Step 2: verify the code, create the account on first login and
+        return JWT tokens.'
+      summary: Verify login OTP and receive access/refresh tokens
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OTPVerify'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OTPVerify'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OTPVerify'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+          description: ''
   /api/v1/accounts/profile/:
     get:
       operationId: v1_accounts_profile_retrieve
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -34,10 +91,9 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/User'
-        required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -61,14 +117,75 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedUser'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/accounts/token/refresh/:
+    post:
+      operationId: v1_accounts_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/v1/backoffice/ledger/:
+    get:
+      operationId: v1_backoffice_ledger_list
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LedgerEntry'
+          description: ''
+  /api/v1/backoffice/overview/:
+    get:
+      operationId: v1_backoffice_overview_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+                description: Unspecified response body
           description: ''
   /api/v1/catalog/services/:
     get:
@@ -78,8 +195,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       - {}
       responses:
         '200':
@@ -106,8 +223,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       - {}
       responses:
         '200':
@@ -123,8 +240,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -148,14 +265,62 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DispatchOffer'
+          description: ''
+  /api/v1/dispatch/offers/manual/:
+    post:
+      operationId: v1_dispatch_offers_manual_create
+      description: Dispatcher manually offers a job to a specific provider (admin
+        dispatch console).
+      summary: Manually offer a request to a provider (staff only)
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffOffer'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StaffOffer'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StaffOffer'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DispatchOffer'
+          description: ''
+  /api/v1/financial/provider/earnings/jobs/:
+    get:
+      operationId: v1_financial_provider_earnings_jobs_retrieve
+      summary: Per-job earnings for the provider
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+                description: Unspecified response body
           description: ''
   /api/v1/financial/provider/payout-account/:
     get:
@@ -164,8 +329,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -190,8 +355,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ProviderPayoutAccount'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -218,8 +383,8 @@ paths:
               $ref: '#/components/schemas/ConfirmPayoutAccountChangeRequest'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -252,8 +417,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ProviderPayoutAccount'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -267,6 +432,42 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+  /api/v1/financial/provider/payouts/:
+    get:
+      operationId: v1_financial_provider_payouts_retrieve
+      summary: Payouts sent to the provider
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+                description: Unspecified response body
+          description: ''
+  /api/v1/financial/provider/wallet/:
+    get:
+      operationId: v1_financial_provider_wallet_retrieve
+      summary: Provider wallet balance summary
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+                description: Unspecified response body
           description: ''
   /api/v1/payments/checkout/initiate/:
     post:
@@ -287,8 +488,8 @@ paths:
               $ref: '#/components/schemas/InitiateCheckoutRequest'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -315,8 +516,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       - {}
       responses:
         '200':
@@ -348,8 +549,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       - {}
       responses:
         '200':
@@ -367,8 +568,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       - {}
       responses:
         '200':
@@ -379,15 +580,68 @@ paths:
                 additionalProperties: {}
                 description: Unspecified response body
           description: ''
-  /api/v1/providers/active/:
+  /api/v1/providers/:
     get:
-      operationId: v1_providers_active_list
+      operationId: v1_providers_list
+      description: 'Staff only: all providers. Filter with ?verification_status=pending&is_online=1'
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
-      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProviderProfile'
+          description: ''
+  /api/v1/providers/{id}/verify/:
+    post:
+      operationId: v1_providers_verify_create
+      description: 'Staff only: approve or suspend a provider (KYC).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderVerification'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProviderVerification'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProviderVerification'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderProfile'
+          description: ''
+  /api/v1/providers/active/:
+    get:
+      operationId: v1_providers_active_list
+      description: 'Staff only: all providers. Filter with ?verification_status=pending&is_online=1'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -400,11 +654,15 @@ paths:
   /api/v1/providers/me/:
     get:
       operationId: v1_providers_me_retrieve
+      description: |-
+        GET   the logged in user's provider profile (404 if they have not registered as a provider)
+        POST  register the logged in user as a provider (starts as 'pending' until staff verify)
+        PATCH update own profile (online status, service radius, ...)
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -412,8 +670,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProviderProfile'
           description: ''
-    put:
-      operationId: v1_providers_me_update
+    post:
+      operationId: v1_providers_me_create
+      description: |-
+        GET   the logged in user's provider profile (404 if they have not registered as a provider)
+        POST  register the logged in user as a provider (starts as 'pending' until staff verify)
+        PATCH update own profile (online status, service radius, ...)
       tags:
       - v1
       requestBody:
@@ -428,8 +690,37 @@ paths:
             schema:
               $ref: '#/components/schemas/ProviderProfile'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderProfile'
+          description: ''
+    put:
+      operationId: v1_providers_me_update
+      description: |-
+        GET   the logged in user's provider profile (404 if they have not registered as a provider)
+        POST  register the logged in user as a provider (starts as 'pending' until staff verify)
+        PATCH update own profile (online status, service radius, ...)
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProviderProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProviderProfile'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -439,6 +730,10 @@ paths:
           description: ''
     patch:
       operationId: v1_providers_me_partial_update
+      description: |-
+        GET   the logged in user's provider profile (404 if they have not registered as a provider)
+        POST  register the logged in user as a provider (starts as 'pending' until staff verify)
+        PATCH update own profile (online status, service radius, ...)
       tags:
       - v1
       requestBody:
@@ -453,8 +748,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedProviderProfile'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -465,12 +760,15 @@ paths:
   /api/v1/quotes/:
     get:
       operationId: v1_quotes_list
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -482,7 +780,10 @@ paths:
           description: ''
     post:
       operationId: v1_quotes_create
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       tags:
       - v1
       requestBody:
@@ -498,8 +799,8 @@ paths:
               $ref: '#/components/schemas/ServiceQuote'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '201':
           content:
@@ -510,20 +811,21 @@ paths:
   /api/v1/quotes/{id}/:
     get:
       operationId: v1_quotes_retrieve
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       parameters:
       - in: path
         name: id
         schema:
           type: string
-          format: uuid
-        description: A UUID string identifying this service quote.
         required: true
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -533,14 +835,15 @@ paths:
           description: ''
     put:
       operationId: v1_quotes_update
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       parameters:
       - in: path
         name: id
         schema:
           type: string
-          format: uuid
-        description: A UUID string identifying this service quote.
         required: true
       tags:
       - v1
@@ -557,8 +860,8 @@ paths:
               $ref: '#/components/schemas/ServiceQuote'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -568,14 +871,15 @@ paths:
           description: ''
     patch:
       operationId: v1_quotes_partial_update
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       parameters:
       - in: path
         name: id
         schema:
           type: string
-          format: uuid
-        description: A UUID string identifying this service quote.
         required: true
       tags:
       - v1
@@ -591,8 +895,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedServiceQuote'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -600,36 +904,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/ServiceQuote'
           description: ''
-    delete:
-      operationId: v1_quotes_destroy
-      description: API for managing diagnostic quotes and customer approvals.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this service quote.
-        required: true
-      tags:
-      - v1
-      security:
-      - cookieAuth: []
-      - basicAuth: []
-      responses:
-        '204':
-          description: No response body
   /api/v1/quotes/{id}/approve/:
     post:
       operationId: v1_quotes_approve_create
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       parameters:
       - in: path
         name: id
         schema:
           type: string
-          format: uuid
-        description: A UUID string identifying this service quote.
         required: true
       tags:
       - v1
@@ -637,35 +923,31 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ServiceQuote'
+              $ref: '#/components/schemas/QuoteDecision'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/ServiceQuote'
+              $ref: '#/components/schemas/QuoteDecision'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ServiceQuote'
-        required: true
+              $ref: '#/components/schemas/QuoteDecision'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ServiceQuote'
-          description: ''
+          description: No response body
   /api/v1/quotes/{id}/reject/:
     post:
       operationId: v1_quotes_reject_create
-      description: API for managing diagnostic quotes and customer approvals.
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
       parameters:
       - in: path
         name: id
         schema:
           type: string
-          format: uuid
-        description: A UUID string identifying this service quote.
         required: true
       tags:
       - v1
@@ -673,17 +955,37 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ServiceQuote'
+              $ref: '#/components/schemas/QuoteDecision'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/ServiceQuote'
+              $ref: '#/components/schemas/QuoteDecision'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ServiceQuote'
-        required: true
+              $ref: '#/components/schemas/QuoteDecision'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/v1/quotes/{id}/submit/:
+    post:
+      operationId: v1_quotes_submit_create
+      description: |-
+        Quotes for on-site work.
+        - The assigned provider creates a quote (draft), edits it and submits it.
+        - Only the customer who owns the request can approve or reject a submitted quote.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
       responses:
         '200':
           content:
@@ -697,8 +999,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -725,8 +1027,8 @@ paths:
               $ref: '#/components/schemas/ServiceRequest'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '201':
           content:
@@ -747,8 +1049,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -756,6 +1058,104 @@ paths:
               schema:
                 $ref: '#/components/schemas/ServiceRequest'
           description: ''
+  /api/v1/service-requests/{id}/transition/:
+    post:
+      operationId: v1_service_requests_transition_create
+      description: Move a request to its next status, e.g. provider marks 'en_route',
+        customer cancels.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transition'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Transition'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Transition'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequest'
+          description: ''
+  /api/v1/service-requests/me/active/:
+    get:
+      operationId: v1_service_requests_me_active_retrieve
+      description: The customer's current open request (or 204 when there is none).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequest'
+          description: ''
+        '204':
+          description: No response body
+  /api/v1/service-requests/provider/jobs/:
+    get:
+      operationId: v1_service_requests_provider_jobs_list
+      description: Jobs assigned to the logged in provider. ?active=1 returns only
+        open jobs.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceRequest'
+          description: ''
+  /api/v1/service-requests/provider/location/:
+    post:
+      operationId: v1_service_requests_provider_location_create
+      description: Provider app pings its GPS position so customers can track it and
+        dispatch can match nearby jobs.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderLocation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ProviderLocation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProviderLocation'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/vehicles/:
     get:
       operationId: v1_vehicles_list
@@ -763,8 +1163,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -792,8 +1192,8 @@ paths:
               $ref: '#/components/schemas/Vehicle'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '201':
           content:
@@ -814,8 +1214,8 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -847,8 +1247,8 @@ paths:
               $ref: '#/components/schemas/Vehicle'
         required: true
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -879,8 +1279,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedVehicle'
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '200':
           content:
@@ -900,13 +1300,37 @@ paths:
       tags:
       - v1
       security:
+      - jwtAuth: []
       - cookieAuth: []
-      - basicAuth: []
       responses:
         '204':
           description: No response body
 components:
   schemas:
+    AuthTokens:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        is_new_user:
+          type: boolean
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - access
+      - is_new_user
+      - refresh
+      - user
+    BalanceTypeEnum:
+      enum:
+      - DEBIT
+      - CREDIT
+      type: string
+      description: |-
+        * `DEBIT` - Debit
+        * `CREDIT` - Credit
     ConfirmPayoutAccountChangeRequest:
       type: object
       properties:
@@ -956,13 +1380,29 @@ components:
       - offered_at
       - provider
       - service_request
+    EntryTypeEnum:
+      enum:
+      - PLATFORM_REVENUE
+      - PROVIDER_PAYABLE
+      - GATEWAY_FEE
+      - CUSTOMER_REFUND
+      type: string
+      description: |-
+        * `PLATFORM_REVENUE` - Platform Commission
+        * `PROVIDER_PAYABLE` - Provider Job Payout
+        * `GATEWAY_FEE` - Gateway Processing Surcharge
+        * `CUSTOMER_REFUND` - Customer Refund
     InitiateCheckoutRequest:
       type: object
       properties:
         payment_intent_id:
           type: string
           format: uuid
-          description: UUID of the pending PaymentIntent
+          description: UUID of an existing pending PaymentIntent
+        service_request_id:
+          type: string
+          format: uuid
+          description: 'Or: pay for this job''s approved quote'
         provider:
           allOf:
           - $ref: '#/components/schemas/ProviderEnum'
@@ -975,11 +1415,9 @@ components:
             * `NAGAD` - Nagad Direct PGW
         callback_url:
           type: string
-          format: uri
           description: Client redirect URL after transaction
       required:
       - callback_url
-      - payment_intent_id
     InitiateCheckoutResponse:
       type: object
       properties:
@@ -996,6 +1434,102 @@ components:
           additionalProperties: {}
       required:
       - redirect_url
+    LanguageEnum:
+      enum:
+      - bn-BD
+      - en
+      type: string
+      description: |-
+        * `bn-BD` - bn-BD
+        * `en` - en
+    LedgerEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        balance_type:
+          $ref: '#/components/schemas/BalanceTypeEnum'
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        currency:
+          type: string
+          maxLength: 3
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        service_request_id:
+          type: string
+          format: uuid
+          readOnly: true
+        payment_provider:
+          type: string
+          readOnly: true
+        transaction_id:
+          type: string
+          readOnly: true
+      required:
+      - amount
+      - balance_type
+      - created_at
+      - entry_type
+      - id
+      - payment_provider
+      - service_request_id
+      - transaction_id
+    OTPRequest:
+      type: object
+      properties:
+        phone_number:
+          type: string
+          maxLength: 20
+        language:
+          allOf:
+          - $ref: '#/components/schemas/LanguageEnum'
+          default: bn-BD
+      required:
+      - phone_number
+    OTPRequestResponse:
+      type: object
+      properties:
+        phone_number:
+          type: string
+        masked_phone:
+          type: string
+        expires_in_seconds:
+          type: integer
+        resend_after_seconds:
+          type: integer
+        debug_otp:
+          type: string
+      required:
+      - expires_in_seconds
+      - masked_phone
+      - phone_number
+      - resend_after_seconds
+    OTPVerify:
+      type: object
+      properties:
+        phone_number:
+          type: string
+          maxLength: 20
+        otp:
+          type: string
+          pattern: ^\d{6}$
+        full_name:
+          type: string
+          maxLength: 150
+      required:
+      - otp
+      - phone_number
     PatchedProviderProfile:
       type: object
       properties:
@@ -1005,14 +1539,14 @@ components:
           readOnly: true
         user:
           allOf:
-          - $ref: '#/components/schemas/User'
+          - $ref: '#/components/schemas/PublicUser'
           readOnly: true
         provider_type:
           type: string
           maxLength: 32
         verification_status:
           allOf:
-          - $ref: '#/components/schemas/VerificationStatusEnum'
+          - $ref: '#/components/schemas/ProviderProfileVerificationStatusEnum'
           readOnly: true
         is_online:
           type: boolean
@@ -1048,6 +1582,7 @@ components:
         provider:
           type: string
           format: uuid
+          readOnly: true
         provider_name:
           type: string
           readOnly: true
@@ -1070,7 +1605,9 @@ components:
         breakdown_notes:
           type: string
         status:
-          $ref: '#/components/schemas/ServiceQuoteStatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/ServiceQuoteStatusEnum'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -1088,7 +1625,7 @@ components:
           readOnly: true
         phone_number:
           type: string
-          maxLength: 16
+          readOnly: true
         full_name:
           type: string
           maxLength: 150
@@ -1105,6 +1642,13 @@ components:
           maxLength: 5
         is_active:
           type: boolean
+          readOnly: true
+        is_staff:
+          type: boolean
+          readOnly: true
+        is_provider:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -1162,6 +1706,22 @@ components:
         * `BKASH` - bKash Tokenized
         * `SSLCOMMERZ` - SSLCommerz
         * `NAGAD` - Nagad Direct PGW
+    ProviderLocation:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        longitude:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+      required:
+      - latitude
+      - longitude
     ProviderPayoutAccount:
       type: object
       properties:
@@ -1219,14 +1779,14 @@ components:
           readOnly: true
         user:
           allOf:
-          - $ref: '#/components/schemas/User'
+          - $ref: '#/components/schemas/PublicUser'
           readOnly: true
         provider_type:
           type: string
           maxLength: 32
         verification_status:
           allOf:
-          - $ref: '#/components/schemas/VerificationStatusEnum'
+          - $ref: '#/components/schemas/ProviderProfileVerificationStatusEnum'
           readOnly: true
         is_online:
           type: boolean
@@ -1256,6 +1816,58 @@ components:
       - rating
       - user
       - verification_status
+    ProviderProfileVerificationStatusEnum:
+      enum:
+      - pending
+      - verified
+      - suspended
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `verified` - Verified
+        * `suspended` - Suspended
+    ProviderVerification:
+      type: object
+      properties:
+        verification_status:
+          $ref: '#/components/schemas/ProviderVerificationVerificationStatusEnum'
+      required:
+      - verification_status
+    ProviderVerificationVerificationStatusEnum:
+      enum:
+      - pending
+      - verified
+      - suspended
+      type: string
+      description: |-
+        * `pending` - pending
+        * `verified` - verified
+        * `suspended` - suspended
+    PublicUser:
+      type: object
+      description: Minimal user info that is safe to show to the other party of a
+        job.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        phone_number:
+          type: string
+          readOnly: true
+      required:
+      - full_name
+      - id
+      - phone_number
+    QuoteDecision:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
     RequestPayoutAccountChangeResponse:
       type: object
       properties:
@@ -1307,6 +1919,7 @@ components:
         provider:
           type: string
           format: uuid
+          readOnly: true
         provider_name:
           type: string
           readOnly: true
@@ -1329,7 +1942,9 @@ components:
         breakdown_notes:
           type: string
         status:
-          $ref: '#/components/schemas/ServiceQuoteStatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/ServiceQuoteStatusEnum'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -1340,11 +1955,14 @@ components:
           readOnly: true
       required:
       - created_at
+      - estimated_labor_cost
+      - estimated_parts_cost
       - id
       - provider
       - provider_name
       - provider_phone
       - service_request
+      - status
       - total_amount
       - updated_at
     ServiceQuoteStatusEnum:
@@ -1368,7 +1986,7 @@ components:
           readOnly: true
         customer:
           allOf:
-          - $ref: '#/components/schemas/User'
+          - $ref: '#/components/schemas/PublicUser'
           readOnly: true
         assigned_provider:
           allOf:
@@ -1378,20 +1996,62 @@ components:
           allOf:
           - $ref: '#/components/schemas/ServiceRequestStatusEnum'
           readOnly: true
+        urgency:
+          $ref: '#/components/schemas/UrgencyEnum'
+        vehicle_id:
+          type: string
+          format: uuid
+          nullable: true
+        vehicle_plate:
+          type: string
+          readOnly: true
+        service_category_id:
+          type: string
+          format: uuid
+          nullable: true
+        service_name:
+          type: string
+          readOnly: true
         pickup_address:
+          type: string
+        pickup_landmark:
+          type: string
+          maxLength: 255
+        problem_description:
           type: string
         latitude:
           type: number
           format: double
-          nullable: true
-          readOnly: true
+          maximum: 90
+          minimum: -90
+          writeOnly: true
         longitude:
           type: number
           format: double
+          maximum: 180
+          minimum: -180
+          writeOnly: true
+        pickup_latitude:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+          writeOnly: true
+        pickup_longitude:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+          writeOnly: true
+        location:
+          type: object
           nullable: true
+          properties:
+            latitude:
+              type: number
+            longitude:
+              type: number
           readOnly: true
-        problem_description:
-          type: string
         status_events:
           type: array
           items:
@@ -1410,12 +2070,13 @@ components:
       - created_at
       - customer
       - id
-      - latitude
-      - longitude
+      - location
       - pickup_address
+      - service_name
       - status
       - status_events
       - updated_at
+      - vehicle_plate
     ServiceRequestEvent:
       type: object
       properties:
@@ -1466,6 +2127,80 @@ components:
         * `in_progress` - In Progress
         * `completed` - Completed
         * `cancelled` - Cancelled
+    StaffOffer:
+      type: object
+      properties:
+        service_request:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          format: uuid
+        timeout_seconds:
+          type: integer
+          maximum: 900
+          minimum: 30
+          default: 120
+      required:
+      - provider
+      - service_request
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    Transition:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/TransitionStatusEnum'
+        reason:
+          type: string
+          maxLength: 500
+      required:
+      - status
+    TransitionStatusEnum:
+      enum:
+      - requested
+      - matching
+      - assigned
+      - en_route
+      - arrived
+      - inspection
+      - awaiting_quote_approval
+      - awaiting_payment
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `requested` - requested
+        * `matching` - matching
+        * `assigned` - assigned
+        * `en_route` - en_route
+        * `arrived` - arrived
+        * `inspection` - inspection
+        * `awaiting_quote_approval` - awaiting_quote_approval
+        * `awaiting_payment` - awaiting_payment
+        * `in_progress` - in_progress
+        * `completed` - completed
+        * `cancelled` - cancelled
+    UrgencyEnum:
+      enum:
+      - NORMAL
+      - HIGH
+      - CRITICAL_HIGHWAY
+      type: string
+      description: |-
+        * `NORMAL` - Normal
+        * `HIGH` - High
+        * `CRITICAL_HIGHWAY` - Critical (highway)
     User:
       type: object
       properties:
@@ -1475,7 +2210,7 @@ components:
           readOnly: true
         phone_number:
           type: string
-          maxLength: 16
+          readOnly: true
         full_name:
           type: string
           maxLength: 150
@@ -1492,6 +2227,13 @@ components:
           maxLength: 5
         is_active:
           type: boolean
+          readOnly: true
+        is_staff:
+          type: boolean
+          readOnly: true
+        is_provider:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -1499,6 +2241,9 @@ components:
       required:
       - created_at
       - id
+      - is_active
+      - is_provider
+      - is_staff
       - phone_number
     Vehicle:
       type: object
@@ -1541,21 +2286,12 @@ components:
       - license_plate
       - owner
       - vehicle_type
-    VerificationStatusEnum:
-      enum:
-      - pending
-      - verified
-      - suspended
-      type: string
-      description: |-
-        * `pending` - Pending
-        * `verified` - Verified
-        * `suspended` - Suspended
   securitySchemes:
-    basicAuth:
-      type: http
-      scheme: basic
     cookieAuth:
       type: apiKey
       in: cookie
       name: sessionid
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -1,6 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions, serializers
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, OpenApiParameter
@@ -25,13 +26,31 @@ class InitiateCheckoutView(APIView):
     )
     def post(self, request):
         intent_id = request.data.get("payment_intent_id")
+        request_id = request.data.get("service_request_id")
         provider_name = request.data.get("provider", PaymentProvider.BKASH)
         callback_url = request.data.get("callback_url")
 
-        try:
-            payment_intent = PaymentIntent.objects.get(id=intent_id, customer=request.user)
-        except PaymentIntent.DoesNotExist:
-            return Response({"error": "Payment intent not found"}, status=status.HTTP_404_NOT_FOUND)
+        if provider_name not in PaymentProvider.values:
+            return Response({"error": "Unsupported gateway"}, status=status.HTTP_400_BAD_REQUEST)
+
+        if intent_id:
+            try:
+                payment_intent = PaymentIntent.objects.get(id=intent_id, customer=request.user)
+            except (PaymentIntent.DoesNotExist, ValueError, DjangoValidationError):
+                return Response({"error": "Payment intent not found"}, status=status.HTTP_404_NOT_FOUND)
+        elif request_id:
+            # The amount always comes from the approved quote on the server, never from the client
+            try:
+                payment_intent = PaymentProcessorService.get_or_create_intent_for_request(
+                    request_id=request_id, customer=request.user, provider=provider_name)
+            except ValueError as exc:
+                return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response({"error": "payment_intent_id or service_request_id is required"},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        if payment_intent.status == PaymentStatus.SUCCESS:
+            return Response({"error": "This payment is already complete"}, status=status.HTTP_400_BAD_REQUEST)
 
         customer_payload = {
             "phone": request.user.phone_number,
@@ -43,10 +62,8 @@ class InitiateCheckoutView(APIView):
             gateway = BkashTokenizedGateway()
         elif provider_name == PaymentProvider.SSLCOMMERZ:
             gateway = SSLCommerzGateway()
-        elif provider_name == PaymentProvider.NAGAD:
-            gateway = NagadGateway()
         else:
-            return Response({"error": "Unsupported gateway"}, status=status.HTTP_400_BAD_REQUEST)
+            gateway = NagadGateway()
 
         checkout_data = gateway.create_checkout_session(
             payment_intent_id=str(payment_intent.id),
@@ -61,6 +78,7 @@ class InitiateCheckoutView(APIView):
         payment_intent.status = PaymentStatus.INITIATED
         payment_intent.save(update_fields=['provider', 'gateway_reference', 'status'])
 
+        checkout_data["payment_intent_id"] = str(payment_intent.id)
         return Response(checkout_data, status=status.HTTP_200_OK)
 
 
