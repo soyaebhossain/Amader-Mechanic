@@ -115,7 +115,9 @@ export const LiveStatusTracker: React.FC<Props> = ({
             <View style={styles.providerMeta}>
               <Ionicons name="star" size={13} color="#F59E0B" />
               <Text style={styles.providerRating}>{provider.rating?.toFixed(1) || '৫.০'}</Text>
-              <Text style={styles.providerCompleted}>• {provider.total_completed_jobs || 12}টি কাজ সম্পন্ন</Text>
+              {provider.total_completed_jobs ? (
+                <Text style={styles.providerCompleted}>• {provider.total_completed_jobs}টি কাজ সম্পন্ন</Text>
+              ) : null}
             </View>
           </View>
 
@@ -201,6 +203,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   badgeYellow: {
     backgroundColor: '#FEF3C7',

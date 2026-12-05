@@ -21,17 +21,20 @@ export const PaymentActionSheet: React.FC<Props> = ({
   const checkoutMutation = useInitiateCheckout();
 
   const handleProcessPayment = () => {
+    if (selectedMethod === 'CASH') {
+      // Cash is handed to the mechanic, who then marks the job completed in the provider app
+      Alert.alert(
+        'ক্যাশ পেমেন্ট',
+        'মেকানিককে সরাসরি নগদ টাকা দিন। মেকানিক অ্যাপে কাজ সম্পন্ন করলে আপনার রিকোয়েস্টও সম্পন্ন দেখাবে।',
+        [{ text: 'ঠিক আছে', onPress: onClose }]
+      );
+      return;
+    }
     checkoutMutation.mutate(
       { requestId, provider: selectedMethod },
       {
         onSuccess: (data) => {
-          if (selectedMethod === 'CASH') {
-            Alert.alert(
-              'ক্যাশ পেমেন্ট নিশ্চিতকরণ',
-              'মেকানিককে সরাসরি নগদ টাকা প্রদান করুন। মেকানিক অ্যাপে রিসিভ নিশ্চিত করলে আপনার পেমেন্ট কমপ্লিট হবে।',
-              [{ text: 'ঠিক আছে', onPress: onClose }]
-            );
-          } else if (data.checkout_url) {
+          if (data.checkout_url) {
             // Open payment gateway browser / deep link
             Linking.openURL(data.checkout_url);
             onClose();
