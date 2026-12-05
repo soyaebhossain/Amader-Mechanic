@@ -1,3 +1,4 @@
+import secrets
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
@@ -19,7 +20,8 @@ class PayoutSettlementService:
         Builds an immutable PayoutBatch ready for execution.
         """
         now = timezone.now()
-        batch_ref = f"SETTLE-{payout_method}-{now.strftime('%Y%m%d%H%M%S')}"
+        # Random suffix: two runs in the same second must not collide on the unique reference
+        batch_ref = f"SETTLE-{payout_method}-{now.strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3).upper()}"
 
         batch = PayoutBatch.objects.create(
             batch_reference=batch_ref,
@@ -39,14 +41,18 @@ class PayoutSettlementService:
 
         for provider in eligible_providers:
             # 2. Acquire row-level locks on unliquidated ledger credits
-            unsettled_entries = (
-                FinancialLedgerEntry.objects.select_for_update()
+            # of=('self',) locks only the ledger rows; Postgres refuses FOR UPDATE on the
+            # nullable side of the outer join used by payout_settlements__isnull.
+            locked_ids = list(
+                FinancialLedgerEntry.objects.select_for_update(of=('self',))
                 .filter(
                     payment__service_request__assigned_provider=provider,
                     entry_type='PROVIDER_PAYABLE',
                     payout_settlements__isnull=True
                 )
+                .values_list('id', flat=True)
             )
+            unsettled_entries = FinancialLedgerEntry.objects.filter(id__in=locked_ids)
 
             credits = unsettled_entries.filter(balance_type='CREDIT').aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
             debits = unsettled_entries.filter(balance_type='DEBIT').aggregate(s=Sum('amount'))['s'] or Decimal('0.00')

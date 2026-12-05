@@ -1,4 +1,4 @@
-import sys
+import os
 from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.contrib.auth import get_user_model
@@ -11,6 +11,10 @@ User = get_user_model()
 
 class Command(BaseCommand):
     help = "Seeds initial pilot data for Amader Mechanic (Dhaka Emergency Pilot Launch)"
+
+    def add_arguments(self, parser):
+        parser.add_argument('--with-demo-users', action='store_true',
+                            help='Also create a demo customer and 3 verified Dhaka mechanics (do not use in production).')
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.NOTICE("=== Seeding Dhaka Pilot Data for Amader Mechanic ==="))
@@ -68,126 +72,60 @@ class Command(BaseCommand):
             status_text = "Created" if created else "Updated"
             self.stdout.write(f"  [Service] {status_text}: {item.name}")
 
-        # 2. Admin & Dispatcher Users
+        # 2. Admin user. Everyone logs in with phone OTP; a password is only set for the
+        # Django admin (/admin/) when SEED_ADMIN_PASSWORD is provided.
+        admin_phone = os.environ.get("SEED_ADMIN_PHONE", "+8801700000001")
         admin_user, _ = User.objects.update_or_create(
-            phone_number="+8801700000001",
-            defaults={
-                "username": "+8801700000001",
-                "email": "admin@amaderservice.com",
-                "first_name": "সুপার",
-                "last_name": "অ্যাডমিন",
-                "role": "admin",
-                "is_staff": True,
-                "is_superuser": True,
-                "is_phone_verified": True,
-            }
+            phone_number=admin_phone,
+            defaults={"full_name": "সুপার অ্যাডমিন", "is_staff": True, "is_superuser": True},
         )
-        admin_user.set_password("AntigravityAdmin2026!")
+        admin_password = os.environ.get("SEED_ADMIN_PASSWORD")
+        if admin_password:
+            admin_user.set_password(admin_password)
+        else:
+            admin_user.set_unusable_password()
         admin_user.save()
-        self.stdout.write(f"  [User] Admin user created: {admin_user.phone_number}")
+        self.stdout.write(f"  [User] Admin: {admin_user.phone_number}")
 
-        dispatcher_user, _ = User.objects.update_or_create(
-            phone_number="+8801700000002",
-            defaults={
-                "username": "+8801700000002",
-                "email": "dispatcher@amaderservice.com",
-                "first_name": "ঢাকা সেন্ট্রাল",
-                "last_name": "ডিসপ্যাচার",
-                "role": "dispatcher",
-                "is_staff": True,
-                "is_phone_verified": True,
-            }
-        )
-        dispatcher_user.set_password("DispatcherDhaka2026!")
-        dispatcher_user.save()
-        self.stdout.write(f"  [User] Dispatcher user created: {dispatcher_user.phone_number}")
+        if not options.get("with_demo_users"):
+            self.stdout.write(self.style.SUCCESS("\n[SUCCESS] Catalog and admin seeded. Use --with-demo-users for demo data."))
+            return
 
-        # 3. Pilot Customer & Vehicles
+        # 3. Demo customer & vehicles
         customer_user, _ = User.objects.update_or_create(
             phone_number="+8801711223344",
-            defaults={
-                "username": "+8801711223344",
-                "email": "tanvir.hasan@gmail.com",
-                "first_name": "তানভীর",
-                "last_name": "হাসান",
-                "role": "customer",
-                "is_phone_verified": True,
-            }
+            defaults={"full_name": "তানভীর হাসান (ডেমো)", "email": "demo.customer@example.com"},
         )
-        customer_user.set_password("CustomerPass2026!")
-        customer_user.save()
-
         Vehicle.objects.update_or_create(
             license_plate="ঢাকা মেট্রো-গ ১২-৩৪৫৬",
-            defaults={
-                "owner": customer_user,
-                "vehicle_type": "Car",
-                "make": "Toyota",
-                "model": "Corolla Altis",
-                "year": 2021,
-                "color": "Pearl White",
-            }
+            defaults={"owner": customer_user, "vehicle_type": "Car", "make": "Toyota",
+                      "model": "Corolla Altis", "year": 2021, "color": "Pearl White"},
         )
         Vehicle.objects.update_or_create(
             license_plate="ঢাকা মেট্রো-হ ২১-৯৮৭৬",
-            defaults={
-                "owner": customer_user,
-                "vehicle_type": "Motorbike",
-                "make": "Yamaha",
-                "model": "FZS Version 3",
-                "year": 2022,
-                "color": "Matte Black",
-            }
+            defaults={"owner": customer_user, "vehicle_type": "Motorbike", "make": "Yamaha",
+                      "model": "FZS Version 3", "year": 2022, "color": "Matte Black"},
         )
-        self.stdout.write(f"  [Customer] Tanvir Hasan registered with 2 vehicles.")
+        self.stdout.write("  [Customer] Demo customer registered with 2 vehicles.")
 
-        # 4. Verified Dhaka Mechanics
+        # 4. Verified Dhaka mechanics (online, with a location so dispatch can find them)
         mechanics_data = [
-            {
-                "phone": "+8801712000001",
-                "name": "মোঃ রফিকুল ইসলাম",
-                "lat": 23.7937, "lng": 90.4066, # Gulshan/Banani
-                "vehicle_type": "Car & Microbus Specialist",
-                "nid": "19882691234567890",
-            },
-            {
-                "phone": "+8801812000002",
-                "name": "আলমগীর কবির",
-                "lat": 23.8070, "lng": 90.3686, # Mirpur 10
-                "vehicle_type": "Bike & Light Commercial",
-                "nid": "19912691234567891",
-            },
-            {
-                "phone": "+8801912000003",
-                "name": "মেঘনা হাইওয়ে রিকভারি",
-                "lat": 23.7080, "lng": 90.4350, # Jatrabari / Kanchpur
-                "vehicle_type": "Heavy Hydraulic Towing",
-                "nid": "19852691234567892",
-            },
+            {"phone": "+8801712000001", "name": "মোঃ রফিকুল ইসলাম", "lat": 23.7937, "lng": 90.4066, "type": "mechanic"},
+            {"phone": "+8801812000002", "name": "আলমগীর কবির", "lat": 23.8070, "lng": 90.3686, "type": "mechanic"},
+            {"phone": "+8801912000003", "name": "মেঘনা হাইওয়ে রিকভারি", "lat": 23.7080, "lng": 90.4350, "type": "towing"},
         ]
-
         for m in mechanics_data:
-            user_obj, _ = User.objects.update_or_create(
-                phone_number=m["phone"],
-                defaults={
-                    "username": m["phone"],
-                    "first_name": m["name"],
-                    "role": "provider",
-                    "is_phone_verified": True,
-                }
-            )
-            user_obj.set_password("MechanicPass2026!")
-            user_obj.save()
-
-            profile, _ = ProviderProfile.objects.update_or_create(
+            user_obj, _ = User.objects.update_or_create(phone_number=m["phone"], defaults={"full_name": m["name"]})
+            ProviderProfile.objects.update_or_create(
                 user=user_obj,
                 defaults={
-                    "is_active": True,
-                    "is_verified": True,
-                    "location": Point(m["lng"], m["lat"], srid=4326),
+                    "provider_type": m["type"],
+                    "verification_status": "verified",
+                    "is_online": True,
+                    "current_location": Point(m["lng"], m["lat"], srid=4326),
                     "service_radius_km": 15,
-                }
+                },
             )
-            self.stdout.write(f"  [Provider] Verified Pilot Mechanic: {m['name']} ({m['phone']})")
+            self.stdout.write(f"  [Provider] Verified demo mechanic: {m['name']} ({m['phone']})")
 
-        self.stdout.write(self.style.SUCCESS("\n[SUCCESS] Dhaka Pilot Data seeded successfully!"))
+        self.stdout.write(self.style.SUCCESS("\n[SUCCESS] Dhaka pilot data seeded successfully!"))

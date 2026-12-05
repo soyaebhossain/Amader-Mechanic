@@ -5,6 +5,10 @@ from apps.service_requests.models import ServiceRequest, ServiceRequestEvent
 
 logger = logging.getLogger(__name__)
 
+
+class InvalidTransition(ValidationError):
+    """Raised when a status change is not allowed by the lifecycle."""
+
 class RequestStateMachine:
     ALLOWED_TRANSITIONS = {
         'requested': ['matching', 'assigned', 'cancelled'],
@@ -30,15 +34,22 @@ class RequestStateMachine:
         reason: str = "",
         force: bool = False
     ) -> ServiceRequest:
-        old_status = service_request.status
+        # Re-read the row under a lock so two concurrent transitions cannot both win
+        locked = ServiceRequest.objects.select_for_update().get(pk=service_request.pk)
+        old_status = locked.status
 
         if old_status == new_status:
+            service_request.status = old_status
             return service_request
 
         valid_next_states = cls.ALLOWED_TRANSITIONS.get(old_status, [])
-        if not force and valid_next_states and new_status not in valid_next_states:
+        if new_status not in valid_next_states:
+            if not force:
+                raise InvalidTransition(
+                    f"Request #{service_request.id} cannot move from '{old_status}' to '{new_status}'."
+                )
             logger.warning(
-                f"Transition from '{old_status}' to '{new_status}' is irregular for Request #{service_request.id}"
+                "Forced irregular transition %s -> %s for Request #%s", old_status, new_status, service_request.id
             )
 
         # Record event
@@ -50,6 +61,9 @@ class RequestStateMachine:
             reason=reason
         )
 
-        service_request.status = new_status
-        service_request.save(update_fields=['status', 'updated_at'])
+        locked.status = new_status
+        locked.save(update_fields=['status', 'updated_at'])
+        # Keep the caller's instance in sync with the database
+        service_request.status = locked.status
+        service_request.updated_at = locked.updated_at
         return service_request

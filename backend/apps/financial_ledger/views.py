@@ -124,3 +124,115 @@ class ConfirmPayoutAccountChangeView(APIView):
 
         except ValueError as err:
             return Response({"detail": str(err)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ---------------------------------------------------------------------------
+# Provider wallet / earnings (read only, used by the provider mobile app)
+# ---------------------------------------------------------------------------
+from decimal import Decimal as _Decimal
+
+from django.db.models import Sum as _Sum
+from rest_framework import serializers as _serializers
+
+from apps.payments.models import FinancialLedgerEntry as _LedgerEntry
+from apps.payments.models import PaymentIntent as _PaymentIntent, PaymentStatus as _PaymentStatus
+from .models import PayoutItem as _PayoutItem, PayoutItemStatus as _PayoutItemStatus
+from .services.settlement import PayoutSettlementService as _Settlement
+
+
+def _provider_or_403(request):
+    provider = getattr(request.user, 'provider_profile', None)
+    if not provider:
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied("User is not a registered provider.")
+    return provider
+
+
+def _net(qs):
+    credits = qs.filter(balance_type='CREDIT').aggregate(s=_Sum('amount'))['s'] or _Decimal('0')
+    debits = qs.filter(balance_type='DEBIT').aggregate(s=_Sum('amount'))['s'] or _Decimal('0')
+    return credits - debits
+
+
+class ProviderWalletView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: _serializers.DictField()}, summary="Provider wallet balance summary")
+    def get(self, request):
+        provider = _provider_or_403(request)
+        payable = _LedgerEntry.objects.filter(
+            payment__service_request__assigned_provider=provider, entry_type='PROVIDER_PAYABLE')
+        unsettled = payable.filter(payout_settlements__isnull=True)
+        in_flight = payable.filter(
+            payout_settlements__status__in=[_PayoutItemStatus.QUEUED, _PayoutItemStatus.SUBMITTED]).distinct()
+        lifetime = payable.filter(balance_type='CREDIT').aggregate(s=_Sum('amount'))['s'] or _Decimal('0')
+        account, _ = ProviderPayoutAccount.objects.get_or_create(provider=provider)
+        target = account.bkash_wallet_number if account.preferred_method == 'BKASH' else account.account_number
+        return Response({
+            'withdrawable_balance': float(_net(unsettled)),
+            'pending_clearance': float(_net(in_flight)),
+            'lifetime_earnings': float(lifetime),
+            'currency': 'BDT',
+            'minimum_withdrawal_limit': float(_Settlement.MINIMUM_PAYOUT_THRESHOLD),
+            'payout_account': {
+                'preferred_method': account.preferred_method,
+                'target_identifier': target or '',
+                'is_verified': account.is_verified,
+                'hold_payouts': account.hold_payouts,
+            },
+        })
+
+
+class ProviderJobEarningsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: _serializers.ListField(child=_serializers.DictField())},
+                   summary="Per-job earnings for the provider")
+    def get(self, request):
+        provider = _provider_or_403(request)
+        payments = (_PaymentIntent.objects
+                    .filter(service_request__assigned_provider=provider, status=_PaymentStatus.SUCCESS)
+                    .select_related('service_request__vehicle')
+                    .prefetch_related('ledger_entries')
+                    .order_by('-updated_at')[:100])
+        rows = []
+        for p in payments:
+            entries = list(p.ledger_entries.all())
+            fee = sum((e.amount for e in entries if e.entry_type == 'PLATFORM_REVENUE'), _Decimal('0'))
+            net = sum((e.amount for e in entries if e.entry_type == 'PROVIDER_PAYABLE' and e.balance_type == 'CREDIT'),
+                      _Decimal('0'))
+            sr = p.service_request
+            rows.append({
+                'id': str(p.id),
+                'service_request_id': str(sr.id),
+                'vehicle_type': sr.vehicle.vehicle_type if sr.vehicle else '',
+                'pickup_address': sr.pickup_address,
+                'completed_at': p.updated_at.isoformat(),
+                'gross_service_amount': float(p.amount),
+                'platform_fee_deducted': float(fee),
+                'provider_net_earning': float(net),
+                'payment_method': p.provider,
+            })
+        return Response(rows)
+
+
+class ProviderPayoutHistoryView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: _serializers.ListField(child=_serializers.DictField())},
+                   summary="Payouts sent to the provider")
+    def get(self, request):
+        provider = _provider_or_403(request)
+        items = _PayoutItem.objects.filter(provider=provider).select_related('batch').order_by('-created_at')[:100]
+        return Response([{
+            'id': str(i.id),
+            'batch_reference': i.batch.batch_reference,
+            'amount': float(i.amount),
+            'payout_method': i.payout_method,
+            'destination_target': i.destination_target,
+            'status': i.status,
+            'gateway_trx_id': i.gateway_trx_id,
+            'processed_at': i.processed_at.isoformat() if i.processed_at else None,
+            'created_at': i.created_at.isoformat(),
+            'failure_reason': getattr(i, 'failure_reason', None),
+        } for i in items])

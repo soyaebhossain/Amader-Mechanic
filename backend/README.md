@@ -130,3 +130,34 @@ python manage.py runserver 0.0.0.0:8000
 - **Interactive Swagger UI:** [http://localhost:8000/api/docs/](http://localhost:8000/api/docs/)
 - **OpenAPI Schema:** [http://localhost:8000/api/schema/](http://localhost:8000/api/schema/)
 - **Django Admin:** [http://localhost:8000/admin/](http://localhost:8000/admin/)
+
+---
+
+## 🔐 Login & API authentication
+
+Everyone (customers, mechanics, staff) signs in with their phone number and an SMS OTP. There are no passwords for app users.
+
+| Step | Endpoint | Body |
+|------|----------|------|
+| 1. Send code | `POST /api/v1/accounts/otp/request/` | `{"phone_number": "01711223344"}` |
+| 2. Verify code | `POST /api/v1/accounts/otp/verify/` | `{"phone_number": "01711223344", "otp": "123456", "full_name": "..."}` → `{access, refresh, user, is_new_user}` |
+| 3. Call the API | any endpoint | header `Authorization: Bearer <access>` |
+| 4. Refresh | `POST /api/v1/accounts/token/refresh/` | `{"refresh": "..."}` |
+
+Codes expire after 5 minutes, allow 5 wrong tries, can be re-sent after 60 seconds and are rate limited per IP. For local testing without an SMS gateway set `DEBUG=True` and `OTP_DEBUG_ECHO=True`: the code is then returned as `debug_otp`.
+
+### Who can do what
+- **Customer:** create requests, see only their own requests, cancel before the mechanic arrives, approve/reject quotes, pay.
+- **Mechanic (provider):** register via `POST /api/v1/providers/me/`, go online only after staff verification, accept offers, move the job forward (`POST /api/v1/service-requests/<id>/transition/`), create and submit quotes, see wallet/earnings.
+- **Staff (`is_staff`):** `/api/v1/backoffice/overview/`, `/api/v1/backoffice/ledger/`, provider KYC (`/api/v1/providers/?verification_status=pending`, `POST /api/v1/providers/<id>/verify/`), manual dispatch (`POST /api/v1/dispatch/offers/manual/`).
+
+### Tests
+```bash
+pytest   # needs PostgreSQL with PostGIS; uses config.test_settings
+```
+
+### Demo data
+```bash
+python manage.py seed_pilot_data                    # service catalog + admin user
+python manage.py seed_pilot_data --with-demo-users  # + demo customer and 3 verified Dhaka mechanics
+```

@@ -32,25 +32,35 @@ class DispatchService:
         return offer
 
     @classmethod
-    @transaction.atomic
     def accept_offer(cls, offer_id, provider=None) -> DispatchOffer:
-        # Select offer with row lock
+        """
+        Concurrency-safe accept. Status changes made while rejecting an offer
+        (expired / already taken) are committed before the error is raised, so
+        they are not lost to the transaction rollback.
+        """
+        offer, error = cls._accept_offer_locked(offer_id, provider)
+        if error:
+            raise DispatchConcurrencyError(error)
+        return offer
+
+    @classmethod
+    @transaction.atomic
+    def _accept_offer_locked(cls, offer_id, provider=None):
         try:
             offer = DispatchOffer.objects.select_for_update().get(id=offer_id)
         except DispatchOffer.DoesNotExist:
-            raise DispatchConcurrencyError("Offer does not exist")
+            return None, "Offer does not exist"
 
         if provider and offer.provider_id != provider.id:
-            raise DispatchConcurrencyError("Provider does not match offer recipient")
+            return None, "Provider does not match offer recipient"
 
-        # Expiry check
+        if offer.status != 'offered':
+            return None, f"Offer is already in state '{offer.status}'"
+
         if timezone.now() > offer.expires_at:
             offer.status = 'expired'
             offer.save(update_fields=['status'])
-            raise DispatchConcurrencyError("Offer has expired")
-
-        if offer.status != 'offered':
-            raise DispatchConcurrencyError(f"Offer is already in state '{offer.status}'")
+            return None, "Offer has expired"
 
         # Lock service request row to prevent concurrent assignment
         service_request = ServiceRequest.objects.select_for_update().get(id=offer.service_request_id)
@@ -58,14 +68,13 @@ class DispatchService:
         if service_request.assigned_provider is not None:
             offer.status = 'rejected'
             offer.save(update_fields=['status'])
-            raise DispatchConcurrencyError("Service request is already assigned to another provider")
+            return None, "Service request is already assigned to another provider"
 
         if service_request.status not in ['requested', 'matching']:
             offer.status = 'rejected'
             offer.save(update_fields=['status'])
-            raise DispatchConcurrencyError(f"Service request cannot be accepted in state '{service_request.status}'")
+            return None, f"Service request cannot be accepted in state '{service_request.status}'"
 
-        # Mark offer as accepted
         offer.status = 'accepted'
         offer.save(update_fields=['status'])
 
@@ -75,7 +84,6 @@ class DispatchService:
             status='offered'
         ).exclude(id=offer.id).update(status='expired')
 
-        # Assign provider and transition state
         service_request.assigned_provider = offer.provider
         service_request.save(update_fields=['assigned_provider', 'updated_at'])
 
@@ -86,14 +94,17 @@ class DispatchService:
             reason=f"Offer accepted by provider {offer.provider.user.phone_number}"
         )
 
-        return offer
+        return offer, None
 
     @classmethod
-    def auto_dispatch(cls, service_request: ServiceRequest, initial_radius_km: int = 15) -> int:
+    def auto_dispatch(cls, service_request: ServiceRequest, initial_radius_km: int = 15,
+                      max_candidates: int = 5, exclude_provider=None) -> int:
         """
-        Automatically locates candidate verified active mechanics and dispatches offers.
+        Finds the closest verified, online providers and sends each of them an offer + SMS.
         Advances request state from 'requested' to 'matching'.
         """
+        from django.contrib.gis.db.models.functions import Distance
+        from django.contrib.gis.measure import D
         from apps.providers.models import ProviderProfile
 
         RequestStateMachine.transition_to(
@@ -103,31 +114,32 @@ class DispatchService:
         )
 
         candidates = ProviderProfile.objects.filter(
-            is_active=True,
-            is_verified=True
-        )
+            verification_status='verified',
+            is_online=True,
+            user__is_active=True,
+        ).exclude(user_id=service_request.customer_id).select_related('user')
+        if exclude_provider is not None:
+            candidates = candidates.exclude(pk=exclude_provider.pk)
 
-        # Geographic proximity filter if location coordinates are provided
-        if service_request.location:
-            try:
-                from django.contrib.gis.measure import D
-                candidates = candidates.filter(
-                    location__distance_lte=(service_request.location, D(km=initial_radius_km))
+        if service_request.pickup_location:
+            candidates = (
+                candidates.filter(
+                    current_location__isnull=False,
+                    current_location__distance_lte=(service_request.pickup_location, D(km=initial_radius_km)),
                 )
-            except Exception as e:
-                logger.warning(f"Spatial distance filter fallback: {e}")
+                .annotate(distance=Distance('current_location', service_request.pickup_location))
+                .order_by('distance')
+            )
 
-        candidates = candidates[:5] # Top 5 closest candidate mechanics
         offers_created = 0
-
-        for provider in candidates:
+        for provider in candidates[:max_candidates]:
             cls.create_offer(service_request, provider)
             offers_created += 1
 
-            # Dispatch SMS alert to mechanic
             try:
                 from apps.notifications.tasks import send_transactional_sms_task
-                msg = f"জরুরি রোডসাইড রিকোয়েস্ট! এলাকা: {service_request.address_text or 'কাছাকাছি'}। গ্রহণ করতে অ্যাপ চেক করুন।"
+                area = service_request.pickup_address or 'কাছাকাছি'
+                msg = f"জরুরি রোডসাইড রিকোয়েস্ট! এলাকা: {area}। গ্রহণ করতে অ্যাপ চেক করুন।"
                 send_transactional_sms_task.delay(
                     phone=provider.user.phone_number,
                     message=msg,
@@ -137,4 +149,6 @@ class DispatchService:
             except Exception as sms_err:
                 logger.error(f"Failed to dispatch SMS to provider: {sms_err}")
 
+        if offers_created == 0:
+            logger.warning("No available providers within %skm for request %s", initial_radius_km, service_request.id)
         return offers_created
