@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, View, StyleSheet, TouchableOpacity, Text } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Ionicons } from '@expo/vector-icons';
 import { queryClient, asyncStoragePersister } from './src/api/queryClient';
@@ -9,6 +11,8 @@ import { ActiveBookingScreen } from './src/screens/ActiveBookingScreen';
 import { VehiclesScreen } from './src/screens/VehiclesScreen';
 import { ServiceCategory } from './src/types/service';
 import { bn } from './src/i18n/bn';
+import { LoginScreen } from './src/screens/LoginScreen';
+import { tokenStorage } from './src/api/tokenStorage';
 
 type CurrentScreen = 'HOME' | 'REQUEST' | 'TRACKER' | 'VEHICLES';
 
@@ -112,19 +116,47 @@ function MainNavigator() {
             {bn.tabs.vehicles}
           </Text>
         </TouchableOpacity>
+
+        <TouchableOpacity style={styles.tabItem} onPress={() => tokenStorage.clearTokens()} activeOpacity={0.7}>
+          <Ionicons name="log-out-outline" size={22} color="#64748B" />
+          <Text style={styles.tabLabel}>লগআউট</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
 }
 
 export default function App() {
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    tokenStorage.getAccessToken().then((t) => setLoggedIn(!!t));
+    return tokenStorage.subscribe((isIn) => {
+      if (!isIn) queryClient.clear(); // never show the previous user's cached data
+      setLoggedIn(isIn);
+    });
+  }, []);
+
   return (
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{ persister: asyncStoragePersister, maxAge: 1000 * 60 * 60 * 24 }}
-    >
-      <MainNavigator />
-    </PersistQueryClientProvider>
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <SafeAreaView style={styles.container} edges={['bottom']}>
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={{ persister: asyncStoragePersister, maxAge: 1000 * 60 * 60 * 24 }}
+        >
+          {loggedIn === null ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color="#0D9488" size="large" />
+            </View>
+          ) : loggedIn ? (
+            <MainNavigator />
+          ) : (
+            <LoginScreen />
+          )}
+        </PersistQueryClientProvider>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
@@ -135,6 +167,11 @@ const styles = StyleSheet.create({
   },
   screenContainer: {
     flex: 1,
+  },
+  loading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   tabBar: {
     flexDirection: 'row',

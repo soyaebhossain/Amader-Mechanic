@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import * as Location from 'expo-location';
 import {
   View,
   Text,
@@ -45,25 +46,45 @@ export const RequestAssistanceScreen: React.FC<Props> = ({
     initialCategory || categories[0] || null
   );
 
-  // Location State (Defaults to Dhaka Central coordinates 23.8103, 90.4125)
-  const [address, setAddress] = useState('তেজগাঁও শিল্প এলাকা, বিজয় সরণি মোড়, ঢাকা');
-  const [landmark, setLandmark] = useState('প্রধান পেট্রোল পাম্পের বিপরীত পাশে');
-  const [coords, setCoords] = useState({ latitude: 23.8103, longitude: 90.4125 });
+  // Location: filled from the phone's GPS (never a made-up default)
+  const [address, setAddress] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
 
   // Details & Urgency State
   const [problemDescription, setProblemDescription] = useState('');
   const [urgency, setUrgency] = useState<RequestUrgency>('HIGH');
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
 
-  const handleSimulateGPS = () => {
+  const detectLocation = async (silent = false) => {
     setIsDetectingLocation(true);
-    setTimeout(() => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        if (!silent) Alert.alert('লোকেশন অনুমতি দরকার', 'মেকানিক পাঠাতে ফোনের সেটিংস থেকে লোকেশন অনুমতি দিন।');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+      try {
+        const [place] = await Location.reverseGeocodeAsync(pos.coords);
+        const text = [place?.name, place?.street, place?.district || place?.subregion, place?.city]
+          .filter(Boolean)
+          .join(', ');
+        if (text) setAddress((cur) => cur || text);
+      } catch {
+        // Reverse geocoding is optional; the customer can type the address
+      }
+    } catch {
+      if (!silent) Alert.alert('লোকেশন পাওয়া যায়নি', 'জিপিএস চালু আছে কিনা দেখে আবার চেষ্টা করুন।');
+    } finally {
       setIsDetectingLocation(false);
-      setAddress('বনানী ১১ নম্বর রোড, ব্লক ডি, ঢাকা');
-      setCoords({ latitude: 23.7937, longitude: 90.4066 });
-      Alert.alert('জিপিএস লোকেশন আপডেট', 'বর্তমান অবস্থান সফলভাবে নির্ধারণ করা হয়েছে।');
-    }, 700);
+    }
   };
+
+  useEffect(() => {
+    detectLocation(true);
+  }, []);
 
   const handleSubmitRequest = () => {
     if (!selectedVehicle) {
@@ -73,6 +94,16 @@ export const RequestAssistanceScreen: React.FC<Props> = ({
 
     if (!selectedCategory) {
       Alert.alert('সার্ভিস নির্বাচন করুন', 'অনুগ্রহ করে কি ধরণের সমস্যা হয়েছে তা নির্বাচন করুন।');
+      return;
+    }
+
+    if (!coords) {
+      Alert.alert('লোকেশন দরকার', 'মেকানিক পাঠাতে আপনার জিপিএস লোকেশন নিন।');
+      return;
+    }
+
+    if (!coords) {
+      Alert.alert('লোকেশন দরকার', 'মেকানিক পাঠাতে আপনার জিপিএস লোকেশন নিন।');
       return;
     }
 
@@ -98,7 +129,12 @@ export const RequestAssistanceScreen: React.FC<Props> = ({
           onSuccess();
         },
         onError: (err: any) => {
-          const msg = err.response?.data?.detail || 'অনুরোধ পাঠাতে সমস্যা হয়েছে। আবার চেষ্টা করুন।';
+          const data = err.response?.data;
+          const first = data && typeof data === 'object' ? Object.values(data)[0] : null;
+          const msg =
+            data?.detail ||
+            (Array.isArray(first) ? first[0] : typeof first === 'string' ? first : null) ||
+            'অনুরোধ পাঠাতে সমস্যা হয়েছে। আবার চেষ্টা করুন।';
           Alert.alert('ব্যর্থ', msg);
         },
       }
@@ -153,7 +189,7 @@ export const RequestAssistanceScreen: React.FC<Props> = ({
         <View style={styles.gpsRow}>
           <TouchableOpacity
             style={styles.gpsButton}
-            onPress={handleSimulateGPS}
+            onPress={() => detectLocation(false)}
             disabled={isDetectingLocation}
           >
             {isDetectingLocation ? (
@@ -161,7 +197,7 @@ export const RequestAssistanceScreen: React.FC<Props> = ({
             ) : (
               <Ionicons name="locate" size={16} color="#0D9488" />
             )}
-            <Text style={styles.gpsText}>{bn.request.detectGps}</Text>
+            <Text style={styles.gpsText}>{coords ? 'জিপিএস লোকেশন পাওয়া গেছে ✓' : bn.request.detectGps}</Text>
           </TouchableOpacity>
         </View>
 

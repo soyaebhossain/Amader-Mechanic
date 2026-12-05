@@ -4,7 +4,7 @@ export const bn = {
     availableBalance: 'উত্তোলনযোগ্য ব্যালেন্স',
     pendingClearance: 'প্রক্রিয়াধীন ব্যালেন্স',
     lifetimeEarnings: 'সর্বমোট আয়',
-    withdrawNow: 'টাকা উত্তোলন করুন',
+    withdrawNow: 'পে-আউটের সময়সূচি দেখুন',
     accountOnHold: 'অ্যাকাউন্ট ভেরিফিকেশন অথবা সিকিউরিটি হোল্ডের কারণে উত্তোলন স্থগিত রয়েছে।',
     minLimitNotice: 'সর্বনিম্ন উত্তোলনের সীমা ৳৫০০',
     recentJobs: 'সাম্প্রতিক কাজ',

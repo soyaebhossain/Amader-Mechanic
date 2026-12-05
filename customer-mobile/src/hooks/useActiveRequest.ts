@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { ServiceRequest } from '../types/request';
+import { ApiQuote, ApiServiceRequest, toServiceRequest } from '../api/adapters';
 
 export const REQUEST_KEYS = {
   active: ['customer', 'active-request'] as const,
@@ -11,22 +12,18 @@ export const useActiveRequest = () => {
   return useQuery<ServiceRequest | null>({
     queryKey: REQUEST_KEYS.active,
     queryFn: async () => {
-      try {
-        const { data } = await apiClient.get<ServiceRequest>('/service-requests/me/active/');
-        return data;
-      } catch (err: any) {
-        if (err.response?.status === 404) {
-          return null;
-        }
-        return null;
-      }
+      // 204 No Content = the customer has no open request
+      const res = await apiClient.get<ApiServiceRequest | ''>('/service-requests/me/active/');
+      if (res.status === 204 || !res.data) return null;
+      const { data: quotes } = await apiClient.get<ApiQuote[]>('/quotes/');
+      return toServiceRequest(res.data, quotes);
     },
     refetchInterval: (query) => {
       const activeStatus = query.state.data?.status;
       // Auto-poll every 4 seconds during live progress states
       if (
         activeStatus &&
-        ['requested', 'matching', 'assigned', 'en_route', 'arrived', 'inspection', 'in_progress'].includes(
+        ['requested', 'matching', 'assigned', 'en_route', 'arrived', 'inspection', 'awaiting_quote_approval', 'in_progress', 'awaiting_payment'].includes(
           activeStatus
         )
       ) {
@@ -42,7 +39,7 @@ export const useApproveQuote = () => {
 
   return useMutation<{ message: string }, Error, { quoteId: string }>({
     mutationFn: async ({ quoteId }) => {
-      const { data } = await apiClient.post(`/pricing-quotes/quotes/${quoteId}/approve/`);
+      const { data } = await apiClient.post(`/quotes/${quoteId}/approve/`);
       return data;
     },
     onSuccess: () => {
@@ -56,7 +53,7 @@ export const useRejectQuote = () => {
 
   return useMutation<{ message: string }, Error, { quoteId: string; reason: string }>({
     mutationFn: async ({ quoteId, reason }) => {
-      const { data } = await apiClient.post(`/pricing-quotes/quotes/${quoteId}/reject/`, { reason });
+      const { data } = await apiClient.post(`/quotes/${quoteId}/reject/`, { reason });
       return data;
     },
     onSuccess: () => {
@@ -79,7 +76,8 @@ export const useInitiateCheckout = () => {
         provider,
         callback_url: 'amader-mechanic://payment-callback',
       });
-      return data;
+      // The API returns the gateway page as redirect_url
+      return { ...data, checkout_url: data.redirect_url ?? data.checkout_url };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: REQUEST_KEYS.active });

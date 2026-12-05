@@ -69,11 +69,15 @@ cd customer-web && npm install && npm run dev
 cd admin-web && npm install && npm run dev
 ```
 
-### 4. Mobile apps (Expo)
+### 4. Mobile apps (Expo SDK 58)
+`customer-mobile` is the customer app, `provider-mobile` is the mechanic (partner) app.
 ```bash
-cd customer-mobile && npm install && npx expo start
-cd provider-mobile && npm install && npx expo start
+cd customer-mobile
+cp .env.example .env     # EXPO_PUBLIC_API_URL=http://<your computer's LAN IP>:8000/api/v1
+npm install
+npx expo start           # scan the QR code with the Expo Go app (or press w for the browser)
 ```
+Same for `provider-mobile`. On a phone, `localhost` means the phone itself, so use your computer's LAN IP and run Django with `runserver 0.0.0.0:8000`. For store builds use EAS Build (`npx eas build`).
 
 ### Tests
 ```bash

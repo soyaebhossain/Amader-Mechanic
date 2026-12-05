@@ -1,7 +1,8 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { tokenStorage } from './tokenStorage';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://api.amader-mechanic.bd/api/v1';
+// Set EXPO_PUBLIC_API_URL in .env (see .env.example). On a phone use your computer's LAN IP, not localhost.
+export const BASE_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,

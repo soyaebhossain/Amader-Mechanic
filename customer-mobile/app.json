@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "আমাদের মেকানিক",
+    "slug": "amader-mechanic-customer",
+    "scheme": "amader-mechanic",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "bd.amadermechanic.customer",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "কাছের মেকানিক পাঠাতে আপনার গাড়ির অবস্থান দরকার।"
+      }
+    },
+    "android": {
+      "package": "bd.amadermechanic.customer",
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "কাছের মেকানিক পাঠাতে আপনার গাড়ির অবস্থান দরকার।"
+        }
+      ]
+    ]
+  }
+}
