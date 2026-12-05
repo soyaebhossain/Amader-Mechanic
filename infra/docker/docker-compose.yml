@@ -1,24 +1,77 @@
-version: '3.8'
+# Full local stack: PostGIS + Redis + API + Celery worker/beat.
+#   cp backend/.env.example backend/.env    (then edit it)
+#   docker compose -f infra/docker/docker-compose.yml up -d --build
+#   docker compose -f infra/docker/docker-compose.yml exec api python manage.py seed_pilot_data --with-demo-users
+# Only db + redis (when running Django on your machine):
+#   docker compose -f infra/docker/docker-compose.yml up -d db redis
+
+x-backend: &backend
+  build: ../../backend
+  env_file: ../../backend/.env
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password}
+    REDIS_URL: redis://redis:6379/1
+    CELERY_BROKER_URL: redis://redis:6379/0
+    CELERY_ALWAYS_EAGER: "False"
+    USE_REDIS_CACHE: "True"
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+  restart: unless-stopped
 
 services:
   db:
-    image: postgis/postgis:15-3.3
-    container_name: roadside_postgis
-    restart: always
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
     environment:
       POSTGRES_DB: roadside_assistance_bd
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: antigravity_secret_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: roadside_redis
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+
+  migrate:
+    <<: *backend
+    command: python manage.py migrate --noinput
+    restart: "no"
+
+  api:
+    <<: *backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
