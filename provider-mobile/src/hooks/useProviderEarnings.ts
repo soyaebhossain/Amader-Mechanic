@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { ProviderWalletBalance, JobEarningSummary, PayoutDisbursementRecord } from '../types/earnings';
 
@@ -35,25 +35,6 @@ export const useProviderPayoutHistory = () => {
     queryFn: async () => {
       const { data } = await apiClient.get<PayoutDisbursementRecord[]>('/financial/provider/payouts/');
       return data;
-    },
-  });
-};
-
-export interface RequestWithdrawalPayload {
-  amount: number;
-}
-
-export const useRequestPayoutWithdrawal = () => {
-  const qc = useQueryClient();
-
-  return useMutation<{ message: string; withdrawal_id?: string }, Error, RequestWithdrawalPayload>({
-    mutationFn: async (payload: RequestWithdrawalPayload) => {
-      const { data } = await apiClient.post('/financial/provider/payouts/request/', payload);
-      return data;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: EARNINGS_KEYS.wallet() });
-      qc.invalidateQueries({ queryKey: EARNINGS_KEYS.payouts() });
     },
   });
 };

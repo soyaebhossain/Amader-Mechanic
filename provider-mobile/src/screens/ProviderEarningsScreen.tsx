@@ -19,7 +19,6 @@ import {
   useProviderWallet,
   useProviderJobEarnings,
   useProviderPayoutHistory,
-  useRequestPayoutWithdrawal,
   EARNINGS_KEYS,
 } from '../hooks/useProviderEarnings';
 import { JobEarningSummary, PayoutDisbursementRecord } from '../types/earnings';
@@ -35,8 +34,6 @@ export const ProviderEarningsScreen: React.FC = () => {
   const { data: jobs = [], isLoading: isJobsLoading } = useProviderJobEarnings();
   const { data: payouts = [], isLoading: isPayoutsLoading } = useProviderPayoutHistory();
 
-  // Mutation
-  const withdrawMutation = useRequestPayoutWithdrawal();
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,32 +49,12 @@ export const ProviderEarningsScreen: React.FC = () => {
 
   const handleWithdrawalRequest = () => {
     if (!wallet) return;
-
+    // Payouts are sent automatically by the monthly settlement run (1st of every month)
     Alert.alert(
-      'টাকা উত্তোলনের নিশ্চিতকরণ',
-      `আপনার ${
+      'স্বয়ংক্রিয় পে-আউট',
+      `আপনার উত্তোলনযোগ্য ৳ ${wallet.withdrawable_balance.toFixed(2)} প্রতি মাসের ১ তারিখে স্বয়ংক্রিয়ভাবে আপনার ${
         wallet.payout_account.preferred_method === 'BKASH' ? 'বিকাশ নম্বরে' : 'ব্যাংক অ্যাকাউন্টে'
-      } (${wallet.payout_account.target_identifier}) ৳ ${wallet.withdrawable_balance.toFixed(2)} উত্তোলনের অনুরোধ পাঠাতে চান?`,
-      [
-        { text: 'বাতিল', style: 'cancel' },
-        {
-          text: 'হ্যাঁ, পাঠিয়ে দিন',
-          onPress: () => {
-            withdrawMutation.mutate(
-              { amount: wallet.withdrawable_balance },
-              {
-                onSuccess: () => {
-                  Alert.alert('সফল', 'আপনার উত্তোলনের অনুরোধ সফলভাবে সিস্টেমে গ্রহণ করা হয়েছে।');
-                },
-                onError: (error: any) => {
-                  const message = error.response?.data?.detail || 'উত্তোলন প্রক্রিয়াকরণে সমস্যা হয়েছে।';
-                  Alert.alert('ব্যর্থ', message);
-                },
-              }
-            );
-          },
-        },
-      ]
+      } (${wallet.payout_account.target_identifier || 'এখনো যোগ করা হয়নি'}) পাঠানো হবে। ন্যূনতম ৳ ${wallet.minimum_withdrawal_limit}।`
     );
   };
 
@@ -104,7 +81,7 @@ export const ProviderEarningsScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <FlatList
+      <FlatList<JobEarningSummary | PayoutDisbursementRecord>
         data={activeTab === 'JOBS' ? jobs : payouts}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) =>

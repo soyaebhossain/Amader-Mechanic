@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "আমাদের মেকানিক পার্টনার",
+    "slug": "amader-mechanic-provider",
+    "scheme": "amader-mechanic-partner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "bd.amadermechanic.partner",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "কাছের কাজের অফার পেতে ও গ্রাহককে আপনার অবস্থান দেখাতে লোকেশন দরকার।"
+      }
+    },
+    "android": {
+      "package": "bd.amadermechanic.partner",
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "কাছের কাজের অফার পেতে ও গ্রাহককে আপনার অবস্থান দেখাতে লোকেশন দরকার।"
+        }
+      ]
+    ]
+  }
+}
