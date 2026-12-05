@@ -151,6 +151,9 @@ export default function FleetAndGaragePage() {
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
+      <div className="text-xs font-semibold text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3">
+        ডেমো পেজ: পার্টনার গ্যারেজ ও কর্পোরেট ফ্লিটের জন্য ব্যাকএন্ড এখনো তৈরি হয়নি, তাই এখানের তথ্যগুলো নমুনা।
+      </div>
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
         <div>

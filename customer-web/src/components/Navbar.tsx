@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Wrench, PhoneCall, ShieldCheck, MapPin } from 'lucide-react';
+import NavAccount from './NavAccount';
 
 export const Navbar = () => {
   return (
@@ -36,12 +37,14 @@ export const Navbar = () => {
             ১০০% ভেরিফায়েড টেকনিশিয়ান
           </div>
 
+          <NavAccount />
+
           <a
             href="tel:16789"
             className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl shadow-sm transition active:scale-95"
           >
             <PhoneCall className="w-4 h-4 animate-pulse" />
-            <span>১৬৭৮৯ (জরুরি হেল্পলাইন)</span>
+            <span>১৬৭৮৯<span className="hidden sm:inline"> (জরুরি হেল্পলাইন)</span></span>
           </a>
         </div>
       </div>

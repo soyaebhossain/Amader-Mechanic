@@ -16,7 +16,7 @@ media/
 staticfiles/
 
 # Node / Next.js / React Native Expo
-node_modules/
+node_modules
 .next/
 out/
 .expo/
@@ -42,3 +42,4 @@ htmlcov/
 # OS
 .DS_Store
 Thumbs.db
+*.tsbuildinfo

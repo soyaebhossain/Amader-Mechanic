@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Wrench,
@@ -15,41 +15,157 @@ import {
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
+  Crosshair,
+  Loader2,
 } from 'lucide-react';
+import { api, errorMessage, ServiceItem, toBnDigits } from '@/lib/api';
+import { useAuth } from '@/lib/useAuth';
+import PhoneLogin from '@/components/PhoneLogin';
+
+const ICONS: Array<[RegExp, React.ElementType]> = [
+  [/TIRE|TYRE/i, Disc],
+  [/JUMP|BATTERY/i, Zap],
+  [/TOW|RECOVERY/i, Truck],
+  [/FUEL/i, Fuel],
+  [/ELECTR/i, Cpu],
+];
+const iconFor = (code: string) => ICONS.find(([re]) => re.test(code))?.[1] || Wrench;
+
+const VEHICLE_TYPES: Record<string, string> = {
+  PRIVATE_CAR: 'Car',
+  MOTORCYCLE: 'Motorbike',
+  MICROBUS: 'Microbus',
+  VAN: 'Pickup/Van',
+  BUS: 'Bus',
+  TRUCK: 'Truck',
+};
+
+// Fallback when the browser cannot share GPS: approximate centre of common areas
+const AREAS: Array<{ name: string; lat: number; lng: number }> = [
+  { name: 'ঢাকা - গুলশান / বনানী', lat: 23.7925, lng: 90.4078 },
+  { name: 'ঢাকা - মিরপুর', lat: 23.8069, lng: 90.3687 },
+  { name: 'ঢাকা - ধানমন্ডি / মোহাম্মদপুর', lat: 23.7561, lng: 90.3740 },
+  { name: 'ঢাকা - তেজগাঁও / ফার্মগেট', lat: 23.7590, lng: 90.3926 },
+  { name: 'ঢাকা - উত্তরা / বিমানবন্দর', lat: 23.8759, lng: 90.3795 },
+  { name: 'ঢাকা - মতিঝিল / যাত্রাবাড়ী', lat: 23.7104, lng: 90.4330 },
+  { name: 'ঢাকা-চট্টগ্রাম মহাসড়ক (কাঁচপুর)', lat: 23.7036, lng: 90.5133 },
+  { name: 'পদ্মা সেতু এক্সপ্রেসওয়ে', lat: 23.6000, lng: 90.3150 },
+  { name: 'চট্টগ্রাম শহর', lat: 22.3569, lng: 91.7832 },
+  { name: 'সিলেট শহর', lat: 24.8949, lng: 91.8687 },
+];
 
 export default function RequestAssistancePage() {
   const router = useRouter();
+  const { user, ready } = useAuth();
 
   // Wizard state
-  const [selectedCategory, setSelectedCategory] = useState('FLAT_TIRE');
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [vehicleCategory, setVehicleCategory] = useState('PRIVATE_CAR');
-  const [vehicleReg, setVehicleReg] = useState('ঢাকা মেট্রো-গ ১২-৩৪৫৬');
-  const [address, setAddress] = useState('বিজয় সরণি মোড়, তেজগাঁও শিল্প এলাকা, ঢাকা');
-  const [landmark, setLandmark] = useState('পেট্রোল পাম্পের সামনে');
+  const [vehicleReg, setVehicleReg] = useState('');
+  const [address, setAddress] = useState('');
+  const [landmark, setLandmark] = useState('');
   const [problemNotes, setProblemNotes] = useState('');
   const [urgency, setUrgency] = useState<'NORMAL' | 'HIGH' | 'CRITICAL'>('HIGH');
+  const [coords, setCoords] = useState<{ lat: number; lng: number; source: 'gps' | 'area' } | null>(null);
+  const [locating, setLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const categories = [
-    { id: 'FLAT_TIRE', name: 'টায়ার পাংচার / পরিবর্তন', icon: Disc, price: '৳ ৪০০' },
-    { id: 'BATTERY_JUMPSTART', name: 'ব্যাটারি জাম্পস্টার্ট', icon: Zap, price: '৳ ৫০০' },
-    { id: 'MECHANICAL_BREAKDOWN', name: 'ইঞ্জিন / মেকানিক্যাল ত্রুটি', icon: Wrench, price: '৳ ৮০০' },
-    { id: 'TOWING_RECOVERY', name: 'টোয়িং ও উদ্ধার সাপোর্ট', icon: Truck, price: '৳ ২৫০০' },
-    { id: 'ELECTRICAL_FAULT', name: 'ইলেকট্রিক্যাল সমস্যা', icon: Cpu, price: '৳ ৬০০' },
-    { id: 'EMERGENCY_FUEL', name: 'জরুরি জ্বালানি ডেলিভারি', icon: Fuel, price: '৳ ৩০০' },
-  ];
+  useEffect(() => {
+    api<ServiceItem[]>('/catalog/services/')
+      .then((items) => {
+        setServices(items);
+        if (items.length) setSelectedCategory((cur) => cur || items[0].id);
+      })
+      .catch(() => setServices([]));
+  }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
+  const categories = services.map((s) => ({
+    id: s.id,
+    name: s.name,
+    icon: iconFor(s.code),
+    price: `৳ ${toBnDigits(Math.round(Number(s.base_price)))}`,
+  }));
 
-    // Mock API creation or trigger
-    setTimeout(() => {
-      setIsSubmitting(false);
-      // Route to live tracking page
-      router.push('/tracking/SR-DHAKA-202610');
-    }, 900);
+  const useMyLocation = () => {
+    if (!navigator.geolocation) {
+      setError('এই ব্রাউজার লোকেশন দিতে পারে না। নিচের তালিকা থেকে এলাকা বেছে নিন।');
+      return;
+    }
+    setLocating(true);
+    setError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude, source: 'gps' });
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+        setError('লোকেশন পাওয়া যায়নি। ব্রাউজারে লোকেশন অনুমতি দিন, অথবা নিচের তালিকা থেকে এলাকা বেছে নিন।');
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
   };
+
+  const resolveVehicleId = async (): Promise<string | null> => {
+    const plate = vehicleReg.trim();
+    if (!plate) return null;
+    try {
+      const mine = await api<Array<{ id: string; license_plate: string }>>('/vehicles/');
+      const found = mine.find((v) => v.license_plate === plate);
+      if (found) return found.id;
+      const created = await api<{ id: string }>('/vehicles/', {
+        method: 'POST',
+        json: { license_plate: plate, vehicle_type: VEHICLE_TYPES[vehicleCategory] || vehicleCategory },
+      });
+      return created.id;
+    } catch {
+      return null; // the plate is still sent in the description below
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!coords) {
+      setError('মেকানিক পাঠাতে আপনার অবস্থান দরকার। "আমার লোকেশন নিন" চাপুন বা এলাকা বেছে নিন।');
+      return;
+    }
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const vehicleId = await resolveVehicleId();
+      const vehicleNote = `[গাড়ি: ${VEHICLE_TYPES[vehicleCategory] || vehicleCategory}${vehicleReg ? `, ${vehicleReg}` : ''}]`;
+      const created = await api<{ id: string }>('/service-requests/', {
+        method: 'POST',
+        json: {
+          service_category_id: selectedCategory || null,
+          vehicle_id: vehicleId,
+          pickup_address: address,
+          pickup_landmark: landmark,
+          pickup_latitude: Number(coords.lat.toFixed(6)),
+          pickup_longitude: Number(coords.lng.toFixed(6)),
+          problem_description: `${vehicleNote} ${problemNotes}`.trim(),
+          urgency: urgency === 'CRITICAL' ? 'CRITICAL_HIGHWAY' : urgency,
+        },
+      });
+      router.push(`/tracking/${created.id}`);
+    } catch (err) {
+      setError(errorMessage(err));
+      setIsSubmitting(false);
+    }
+  };
+
+  if (ready && !user) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
+        <PhoneLogin
+          title="রিকোয়েস্ট পাঠাতে লগইন করুন"
+          subtitle="মেকানিক যেন আপনার সাথে যোগাযোগ করতে পারে, তাই প্রথমে মোবাইল নম্বর যাচাই করা হবে।"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
@@ -73,6 +189,9 @@ export default function RequestAssistancePage() {
             সার্ভিস নির্বাচন করুন
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            {categories.length === 0 && (
+              <p className="text-xs text-slate-500 col-span-full">সার্ভিস তালিকা লোড হচ্ছে...</p>
+            )}
             {categories.map((cat) => {
               const Icon = cat.icon;
               const isSelected = selectedCategory === cat.id;
@@ -133,7 +252,6 @@ export default function RequestAssistancePage() {
               <div className="relative">
                 <input
                   type="text"
-                  required
                   value={vehicleReg}
                   onChange={(e) => setVehicleReg(e.target.value)}
                   placeholder="যেমন: ঢাকা মেট্রো-গ ১১-২২৩৩"
@@ -176,6 +294,38 @@ export default function RequestAssistancePage() {
                 placeholder="যেমন: ব্রিজের গোড়ায়, পেট্রোল পাম্পের উল্টো পাশে"
                 className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50 focus:outline-none focus:border-teal-500"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={useMyLocation}
+                disabled={locating}
+                className={`flex items-center justify-center gap-2 text-sm font-bold rounded-xl px-4 py-2.5 border transition ${
+                  coords?.source === 'gps'
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                    : 'border-teal-600 text-teal-700 hover:bg-teal-50'
+                }`}
+              >
+                {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
+                {coords?.source === 'gps' ? 'জিপিএস লোকেশন পাওয়া গেছে ✓' : 'আমার লোকেশন নিন (জিপিএস)'}
+              </button>
+              <select
+                value={coords?.source === 'area' ? `${coords.lat},${coords.lng}` : ''}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  const [lat, lng] = e.target.value.split(',').map(Number);
+                  setCoords({ lat, lng, source: 'area' });
+                }}
+                className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50 font-medium focus:outline-none focus:border-teal-500"
+              >
+                <option value="">অথবা এলাকা বেছে নিন</option>
+                {AREAS.map((a) => (
+                  <option key={a.name} value={`${a.lat},${a.lng}`}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
@@ -241,9 +391,15 @@ export default function RequestAssistancePage() {
             যেকোনো সময় কোনো চার্জ ছাড়াই বাতিল করা যাবে
           </div>
 
+          {error && (
+            <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 sm:max-w-sm">
+              {error}
+            </p>
+          )}
+
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || !ready}
             className="w-full sm:w-auto flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-extrabold px-8 py-4 rounded-xl shadow-md transition disabled:bg-slate-400"
           >
             {isSubmitting ? 'মেকানিক খোঁজা হচ্ছে...' : 'অনুরোধ নিশ্চিত করুন'}
