@@ -127,6 +127,29 @@ DATABASES = {
     }
 }
 
+# Hosted Postgres (Neon, Railway, ...) hands out a single URL. When set, it wins
+# over the POSTGRES_* variables. Query params such as sslmode are passed to libpq.
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+if DATABASE_URL:
+    from urllib.parse import parse_qsl, unquote, urlsplit
+
+    _db = urlsplit(DATABASE_URL)
+    DATABASES['default'].update({
+        'NAME': unquote(_db.path.lstrip('/')),
+        'USER': unquote(_db.username or ''),
+        'PASSWORD': unquote(_db.password or ''),
+        'HOST': _db.hostname or '',
+        'PORT': str(_db.port or 5432),
+        'OPTIONS': dict(parse_qsl(_db.query)),
+    })
+    # A transaction-mode pooler (e.g. Neon's "-pooler" host) can't keep
+    # server-side cursors open between statements.
+    if '-pooler' in (_db.hostname or ''):
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+
+DATABASES['default']['CONN_MAX_AGE'] = int(os.environ.get('DB_CONN_MAX_AGE', '60'))
+DATABASES['default']['CONN_HEALTH_CHECKS'] = True
+
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},

@@ -96,12 +96,20 @@ Required environment variables in production:
 | `ALLOWED_HOSTS` | `api.amader-mechanic.com` |
 | `CORS_ALLOWED_ORIGINS` | `https://amader-mechanic.com,https://admin.amader-mechanic.com` |
 | `CSRF_TRUSTED_ORIGINS` | `https://api.amader-mechanic.com` |
-| `POSTGRES_HOST` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | database connection |
+| `DATABASE_URL` (or `POSTGRES_HOST` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD`) | database connection, e.g. Neon's URL with `?sslmode=require` |
 | `REDIS_URL`, `CELERY_BROKER_URL`, `USE_REDIS_CACHE=True`, `CELERY_ALWAYS_EAGER=False` | cache and background jobs |
 | `ACTIVE_SMS_GATEWAY` + `GREENWEB_SMS_TOKEN` or `BULKSMSBD_API_KEY` | OTP and alerts |
 | `BKASH_*`, `NAGAD_*`, `SSLCOMMERZ_*` | live payment credentials |
 
 Run `python manage.py migrate` on each release, and run the `worker` and `beat` processes next to the API (see `infra/docker/docker-compose.yml`). The websites are standard Next.js apps and can be deployed to Vercel with `NEXT_PUBLIC_API_URL` pointing at the API.
+
+### Recommended setup: Vercel + Railway + Neon
+
+- **Database:** Neon Postgres. Run `CREATE EXTENSION postgis;` once, then set `DATABASE_URL` to the pooled connection string.
+- **Redis:** a Railway Redis service (or Upstash). Use its URL for `REDIS_URL` and `CELERY_BROKER_URL`.
+- **API (Railway):** new service from this repo, *Root Directory* `backend`. `backend/railway.json` builds the Dockerfile, runs migrations before each deploy and checks `/healthz/`. Add `healthcheck.railway.app` to `ALLOWED_HOSTS`.
+- **Worker (Railway):** a second service from the same repo, *Root Directory* `backend`, *Config file* `/backend/railway.worker.json` (Celery worker with beat embedded). Same variables as the API.
+- **Websites (Vercel):** two projects from this repo with *Root Directory* `customer-web` and `admin-web`, each with `NEXT_PUBLIC_API_URL=https://<api-domain>/api/v1`.
 
 ---
 
