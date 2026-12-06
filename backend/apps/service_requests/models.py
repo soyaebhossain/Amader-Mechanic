@@ -29,6 +29,17 @@ class ServiceRequest(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(status__in=[
+                    'requested', 'matching', 'assigned', 'en_route', 'arrived', 'inspection',
+                    'awaiting_quote_approval', 'awaiting_payment', 'in_progress', 'completed', 'cancelled',
+                ]),
+                name='servicerequest_status_valid',
+            ),
+        ]
+
     def __str__(self):
         return f"Request #{str(self.id)[:8]} - {self.customer.phone_number} [{self.status}]"
 

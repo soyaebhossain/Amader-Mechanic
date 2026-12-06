@@ -1,0 +1,56 @@
+[RQ1] loading 1000 synthetic providers ...
+[RQ1] n=1000 filter_then_sort index=gist jit=on
+    server median 0.318 ms p95 0.563 | client median 0.884 ms | jit None | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=1000 filter_then_sort index=gist jit=off
+    server median 0.317 ms p95 0.567 | client median 0.907 ms | jit None | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=1000 knn index=gist jit=off
+    server median 0.071 ms p95 0.087 | client median 0.660 ms | jit None | plan ['Limit', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=1000 filter_then_sort index=none jit=on
+    server median 0.764 ms p95 1.037 | client median 1.323 ms | jit None | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] n=1000 filter_then_sort index=none jit=off
+    server median 0.770 ms p95 1.164 | client median 1.379 ms | jit None | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] loading 5000 synthetic providers ...
+[RQ1] n=5000 filter_then_sort index=gist jit=on
+    server median 1.472 ms p95 5.261 | client median 2.106 ms | jit None | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=5000 filter_then_sort index=gist jit=off
+    server median 1.513 ms p95 2.728 | client median 2.083 ms | jit None | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=5000 knn index=gist jit=off
+    server median 0.103 ms p95 0.154 | client median 0.686 ms | jit None | plan ['Limit', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=5000 filter_then_sort index=none jit=on
+    server median 6.736 ms p95 7.163 | client median 7.356 ms | jit 2.74 | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] n=5000 filter_then_sort index=none jit=off
+    server median 3.753 ms p95 4.217 | client median 4.326 ms | jit None | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] loading 10000 synthetic providers ...
+[RQ1] n=10000 filter_then_sort index=gist jit=on
+    server median 7.373 ms p95 10.262 | client median 7.764 ms | jit 3.928 | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=10000 filter_then_sort index=gist jit=off
+    server median 2.970 ms p95 5.481 | client median 3.511 ms | jit None | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=10000 knn index=gist jit=off
+    server median 0.119 ms p95 0.156 | client median 0.689 ms | jit None | plan ['Limit', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=10000 filter_then_sort index=none jit=on
+    server median 54.445 ms p95 57.045 | client median 54.392 ms | jit 46.206 | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] n=10000 filter_then_sort index=none jit=off
+    server median 7.431 ms p95 8.322 | client median 7.909 ms | jit None | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] loading 50000 synthetic providers ...
+[RQ1] n=50000 filter_then_sort index=gist jit=on
+    server median 85.870 ms p95 107.519 | client median 81.994 ms | jit 67.505 | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=50000 filter_then_sort index=gist jit=off
+    server median 17.617 ms p95 31.363 | client median 18.166 ms | jit None | plan ['Limit', 'Sort', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=50000 knn index=gist jit=off
+    server median 0.195 ms p95 0.362 | client median 0.821 ms | jit None | plan ['Limit', 'Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=50000 filter_then_sort index=none jit=on
+    server median 86.777 ms p95 93.760 | client median 89.644 ms | jit 54.719 | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] n=50000 filter_then_sort index=none jit=off
+    server median 37.856 ms p95 47.372 | client median 37.878 ms | jit None | plan ['Limit', 'Sort', 'Seq Scan']
+[RQ1] loading 100000 synthetic providers ...
+[RQ1] n=100000 filter_then_sort index=gist jit=on
+    server median 93.826 ms p95 191.066 | client median 95.243 ms | jit 57.988 | plan ['Limit', 'Sort', 'Gather', 'Bitmap Heap Scan', 'Bitmap Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=100000 filter_then_sort index=gist jit=off
+    server median 38.406 ms p95 62.999 | client median 39.838 ms | jit None | plan ['Limit', 'Sort', 'Gather', 'Bitmap Heap Scan', 'Bitmap Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=100000 knn index=gist jit=off
+    server median 39.272 ms p95 50.051 | client median 40.327 ms | jit None | plan ['Limit', 'Gather Merge', 'Result', 'Sort', 'Bitmap Heap Scan', 'Bitmap Index Scan using providers_providerprofile_current_location_4d4f0520_id']
+[RQ1] n=100000 filter_then_sort index=none jit=on
+    server median 184.447 ms p95 197.619 | client median 182.504 ms | jit 132.443 | plan ['Limit', 'Sort', 'Gather', 'Seq Scan']
+[RQ1] n=100000 filter_then_sort index=none jit=off
+    server median 65.001 ms p95 69.787 | client median 65.163 ms | jit None | plan ['Limit', 'Sort', 'Gather', 'Seq Scan']
+wrote F:\Al-Ameen IT\web\Amader Mechanic\backend\benchmarks\results\rq1_spatial_latency.json

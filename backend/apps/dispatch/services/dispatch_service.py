@@ -32,38 +32,55 @@ class DispatchService:
         return offer
 
     @classmethod
-    @transaction.atomic
     def accept_offer(cls, offer_id, provider=None) -> DispatchOffer:
-        # Select offer with row lock
-        try:
-            offer = DispatchOffer.objects.select_for_update().get(id=offer_id)
-        except DispatchOffer.DoesNotExist:
-            raise DispatchConcurrencyError("Offer does not exist")
+        """Single-winner acceptance of a dispatch offer.
+
+        Lock order is always service request -> offer. Every contender queues on the parent request
+        row before touching any offer row, so the winner can expire competing offers without waiting
+        on locks held by losers (the previous offer -> request order deadlocked under contention).
+        Rejected/expired outcomes are committed before the error is raised, so they persist.
+        """
+        with transaction.atomic():
+            offer, failure = cls._accept_offer_locked(offer_id, provider)
+        if failure:
+            raise DispatchConcurrencyError(failure)
+        return offer
+
+    @classmethod
+    def _accept_offer_locked(cls, offer_id, provider):
+        request_id = DispatchOffer.objects.filter(id=offer_id).values_list('service_request_id', flat=True).first()
+        if request_id is None:
+            return None, "Offer does not exist"
+
+        # 1. Lock the parent service request first (serialization point for all contenders)
+        service_request = ServiceRequest.objects.select_for_update().get(id=request_id)
+        # 2. Then lock the offer
+        offer = DispatchOffer.objects.select_for_update().get(id=offer_id)
 
         if provider and offer.provider_id != provider.id:
-            raise DispatchConcurrencyError("Provider does not match offer recipient")
+            return offer, "Provider does not match offer recipient"
 
-        # Expiry check
+        if offer.status == 'accepted':
+            return offer, "Offer is already in state 'accepted'"
+
+        if service_request.assigned_provider_id is not None:
+            if offer.status == 'offered':
+                offer.status = 'rejected'
+                offer.save(update_fields=['status'])
+            return offer, "Service request is already assigned to another provider"
+
+        if offer.status != 'offered':
+            return offer, f"Offer is already in state '{offer.status}'"
+
         if timezone.now() > offer.expires_at:
             offer.status = 'expired'
             offer.save(update_fields=['status'])
-            raise DispatchConcurrencyError("Offer has expired")
-
-        if offer.status != 'offered':
-            raise DispatchConcurrencyError(f"Offer is already in state '{offer.status}'")
-
-        # Lock service request row to prevent concurrent assignment
-        service_request = ServiceRequest.objects.select_for_update().get(id=offer.service_request_id)
-
-        if service_request.assigned_provider is not None:
-            offer.status = 'rejected'
-            offer.save(update_fields=['status'])
-            raise DispatchConcurrencyError("Service request is already assigned to another provider")
+            return offer, "Offer has expired"
 
         if service_request.status not in ['requested', 'matching']:
             offer.status = 'rejected'
             offer.save(update_fields=['status'])
-            raise DispatchConcurrencyError(f"Service request cannot be accepted in state '{service_request.status}'")
+            return offer, f"Service request cannot be accepted in state '{service_request.status}'"
 
         # Mark offer as accepted
         offer.status = 'accepted'
@@ -86,7 +103,43 @@ class DispatchService:
             reason=f"Offer accepted by provider {offer.provider.user.phone_number}"
         )
 
-        return offer
+        return offer, None
+
+    MAX_OFFERS = 5
+
+    KNN_OVERFETCH = 2
+
+    @classmethod
+    def find_candidates(cls, location, search_radius_km, limit=None):
+        """Candidate set M(q): verified, online providers within min(R_p, delta) of the incident,
+        nearest first, as a list of at most `limit` ProviderProfile objects.
+
+        The index-assisted KNN operator (<->) ranks by spherical distance, which can swap near-ties
+        relative to the exact spheroidal distance. We therefore take KNN_OVERFETCH x limit rows from
+        the GiST index and re-rank them by exact ST_Distance. The user join is a separate prefetch
+        query so it does not prevent the planner from using the KNN index scan."""
+        if location is None:
+            return []
+        limit = limit or cls.MAX_OFFERS
+        shortlist = cls.candidate_shortlist_queryset(location, search_radius_km, limit * cls.KNN_OVERFETCH)
+        return sorted(shortlist, key=lambda p: p.distance.m)[:limit]
+
+    @classmethod
+    def candidate_shortlist_queryset(cls, location, search_radius_km, size):
+        from django.contrib.gis.db.models.functions import Distance, GeometryDistance
+        from django.contrib.gis.measure import D
+        from django.db.models import F
+        from apps.providers.models import ProviderProfile
+
+        return (
+            ProviderProfile.objects
+            .filter(verification_status='verified', is_online=True)
+            .filter(current_location__dwithin=(location, D(km=search_radius_km)))
+            .filter(current_location__dwithin=(location, F('service_radius_km') * 1000))
+            .annotate(distance=Distance('current_location', location))
+            .prefetch_related('user')
+            .order_by(GeometryDistance('current_location', location))[:size]
+        )
 
     @classmethod
     def auto_dispatch(cls, service_request: ServiceRequest, initial_radius_km: int = 15) -> int:
@@ -94,30 +147,13 @@ class DispatchService:
         Automatically locates candidate verified active mechanics and dispatches offers.
         Advances request state from 'requested' to 'matching'.
         """
-        from apps.providers.models import ProviderProfile
-
         RequestStateMachine.transition_to(
             service_request=service_request,
             new_status='matching',
             reason=f"Automated radius matching initiated (Radius: {initial_radius_km}km)"
         )
 
-        candidates = ProviderProfile.objects.filter(
-            is_active=True,
-            is_verified=True
-        )
-
-        # Geographic proximity filter if location coordinates are provided
-        if service_request.location:
-            try:
-                from django.contrib.gis.measure import D
-                candidates = candidates.filter(
-                    location__distance_lte=(service_request.location, D(km=initial_radius_km))
-                )
-            except Exception as e:
-                logger.warning(f"Spatial distance filter fallback: {e}")
-
-        candidates = candidates[:5] # Top 5 closest candidate mechanics
+        candidates = cls.find_candidates(service_request.pickup_location, initial_radius_km)
         offers_created = 0
 
         for provider in candidates:
@@ -127,7 +163,7 @@ class DispatchService:
             # Dispatch SMS alert to mechanic
             try:
                 from apps.notifications.tasks import send_transactional_sms_task
-                msg = f"জরুরি রোডসাইড রিকোয়েস্ট! এলাকা: {service_request.address_text or 'কাছাকাছি'}। গ্রহণ করতে অ্যাপ চেক করুন।"
+                msg = f"জরুরি রোডসাইড রিকোয়েস্ট! এলাকা: {service_request.pickup_address or 'কাছাকাছি'}। গ্রহণ করতে অ্যাপ চেক করুন।"
                 send_transactional_sms_task.delay(
                     phone=provider.user.phone_number,
                     message=msg,

@@ -72,14 +72,10 @@ class Command(BaseCommand):
         admin_user, _ = User.objects.update_or_create(
             phone_number="+8801700000001",
             defaults={
-                "username": "+8801700000001",
                 "email": "admin@amaderservice.com",
-                "first_name": "সুপার",
-                "last_name": "অ্যাডমিন",
-                "role": "admin",
+                "full_name": "সুপার অ্যাডমিন",
                 "is_staff": True,
                 "is_superuser": True,
-                "is_phone_verified": True,
             }
         )
         admin_user.set_password("AntigravityAdmin2026!")
@@ -89,13 +85,9 @@ class Command(BaseCommand):
         dispatcher_user, _ = User.objects.update_or_create(
             phone_number="+8801700000002",
             defaults={
-                "username": "+8801700000002",
                 "email": "dispatcher@amaderservice.com",
-                "first_name": "ঢাকা সেন্ট্রাল",
-                "last_name": "ডিসপ্যাচার",
-                "role": "dispatcher",
+                "full_name": "ঢাকা সেন্ট্রাল ডিসপ্যাচার",
                 "is_staff": True,
-                "is_phone_verified": True,
             }
         )
         dispatcher_user.set_password("DispatcherDhaka2026!")
@@ -106,12 +98,8 @@ class Command(BaseCommand):
         customer_user, _ = User.objects.update_or_create(
             phone_number="+8801711223344",
             defaults={
-                "username": "+8801711223344",
                 "email": "tanvir.hasan@gmail.com",
-                "first_name": "তানভীর",
-                "last_name": "হাসান",
-                "role": "customer",
-                "is_phone_verified": True,
+                "full_name": "তানভীর হাসান",
             }
         )
         customer_user.set_password("CustomerPass2026!")
@@ -170,10 +158,7 @@ class Command(BaseCommand):
             user_obj, _ = User.objects.update_or_create(
                 phone_number=m["phone"],
                 defaults={
-                    "username": m["phone"],
-                    "first_name": m["name"],
-                    "role": "provider",
-                    "is_phone_verified": True,
+                    "full_name": m["name"],
                 }
             )
             user_obj.set_password("MechanicPass2026!")
@@ -182,9 +167,9 @@ class Command(BaseCommand):
             profile, _ = ProviderProfile.objects.update_or_create(
                 user=user_obj,
                 defaults={
-                    "is_active": True,
-                    "is_verified": True,
-                    "location": Point(m["lng"], m["lat"], srid=4326),
+                    "verification_status": "verified",
+                    "is_online": True,
+                    "current_location": Point(m["lng"], m["lat"], srid=4326),
                     "service_radius_km": 15,
                 }
             )

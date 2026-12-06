@@ -1,9 +1,18 @@
 import logging
 from django.db import transaction
-from django.core.exceptions import ValidationError
 from apps.service_requests.models import ServiceRequest, ServiceRequestEvent
 
 logger = logging.getLogger(__name__)
+
+
+class InvalidTransitionError(Exception):
+    """Raised when a service request is asked to move to a state the lifecycle does not permit."""
+
+    def __init__(self, from_status, to_status, message=None):
+        self.from_status = from_status
+        self.to_status = to_status
+        super().__init__(message or f"Transition '{from_status}' -> '{to_status}' is not permitted")
+
 
 class RequestStateMachine:
     ALLOWED_TRANSITIONS = {
@@ -19,6 +28,12 @@ class RequestStateMachine:
         'completed': [],
         'cancelled': [],
     }
+    TERMINAL_STATES = frozenset(s for s, nxt in ALLOWED_TRANSITIONS.items() if not nxt)
+    KNOWN_STATES = frozenset(s for s, _ in ServiceRequest.STATUS_CHOICES)
+
+    @classmethod
+    def can_transition(cls, from_status: str, to_status: str) -> bool:
+        return to_status in cls.ALLOWED_TRANSITIONS.get(from_status, [])
 
     @classmethod
     @transaction.atomic
@@ -30,26 +45,40 @@ class RequestStateMachine:
         reason: str = "",
         force: bool = False
     ) -> ServiceRequest:
-        old_status = service_request.status
+        """Move a request to new_status, or raise InvalidTransitionError.
+
+        The current status is re-read from the database under a row lock, so a stale in-memory
+        instance cannot be used to skip a state. force=True (operator override) bypasses the
+        transition table but never allows an undeclared status, and is recorded in the event.
+        """
+        if new_status not in cls.KNOWN_STATES:
+            raise InvalidTransitionError(service_request.status, new_status, f"Unknown status '{new_status}'")
+
+        locked = ServiceRequest.objects.select_for_update().get(pk=service_request.pk)
+        old_status = locked.status
 
         if old_status == new_status:
+            service_request.status = old_status
             return service_request
 
-        valid_next_states = cls.ALLOWED_TRANSITIONS.get(old_status, [])
-        if not force and valid_next_states and new_status not in valid_next_states:
+        if not cls.can_transition(old_status, new_status):
+            if not force:
+                raise InvalidTransitionError(old_status, new_status)
             logger.warning(
-                f"Transition from '{old_status}' to '{new_status}' is irregular for Request #{service_request.id}"
+                f"Forced transition '{old_status}' -> '{new_status}' on Request #{service_request.pk} by {actor}"
             )
+            reason = f"[FORCED] {reason}".strip()
 
-        # Record event
         ServiceRequestEvent.objects.create(
-            service_request=service_request,
+            service_request=locked,
             from_status=old_status,
             to_status=new_status,
             actor=actor,
             reason=reason
         )
 
-        service_request.status = new_status
-        service_request.save(update_fields=['status', 'updated_at'])
+        locked.status = new_status
+        locked.save(update_fields=['status', 'updated_at'])
+        service_request.status = locked.status
+        service_request.updated_at = locked.updated_at
         return service_request

@@ -1,3 +1,4 @@
+import logging
 from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
@@ -7,6 +8,8 @@ from apps.payments.models import (
 from apps.service_requests.services.state_machine import RequestStateMachine
 from apps.notifications.tasks import send_transactional_sms_task
 from apps.notifications.templates.sms_templates import render_sms_template
+
+logger = logging.getLogger(__name__)
 
 class PaymentProcessorService:
     PLATFORM_COMMISSION_RATE = Decimal("0.15") # 15% Platform take
@@ -59,13 +62,21 @@ class PaymentProcessorService:
         )
 
         # 4. Advance Service Request State
+        # A captured payment must never be rolled back because the job is in an unexpected state:
+        # record the payment and ledger entries, and leave the request for manual reconciliation.
         service_request = locked_payment.service_request
-        RequestStateMachine.transition_to(
-            service_request=service_request,
-            new_status='completed',
-            actor=locked_payment.customer,
-            reason=f"Payment verified via {locked_payment.provider} (TrxID: {txn_id})"
-        )
+        if RequestStateMachine.can_transition(service_request.status, 'completed'):
+            RequestStateMachine.transition_to(
+                service_request=service_request,
+                new_status='completed',
+                actor=locked_payment.customer,
+                reason=f"Payment verified via {locked_payment.provider} (TrxID: {txn_id})"
+            )
+        elif service_request.status != 'completed':
+            logger.warning(
+                f"Payment {locked_payment.id} captured while Request #{service_request.id} is "
+                f"'{service_request.status}'; request not auto-completed, needs reconciliation"
+            )
 
         # 5. Dispatch Transactional SMS Notification
         try:
